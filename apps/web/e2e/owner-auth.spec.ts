@@ -8,6 +8,24 @@ test("protected dashboard redirects to a clear owner sign-in screen", async ({ p
   await expect(page.getByText("Only the configured owner account is accepted.")).toBeVisible();
 });
 
+test("the login screen and Auth.js register Google only when it is configured", async ({ page, request }) => {
+  const googleConfigured = process.env.RACEPREDICTOR_E2E_GOOGLE_CONFIGURED === "true";
+  await page.goto("/login");
+  const github = page.getByRole("button", { name: "Continue with GitHub" });
+  await expect(github).toBeVisible();
+  const google = page.getByRole("button", { name: "Continue with Google" });
+  await expect(google).toHaveCount(googleConfigured ? 1 : 0);
+
+  const response = await request.get("/api/auth/providers");
+  expect(response.ok()).toBe(true);
+  const providers = await response.json();
+  expect(Object.keys(providers)).toEqual(googleConfigured ? ["github", "google"] : ["github"]);
+  if (googleConfigured) {
+    expect(providers.google.type).toBe("oidc");
+    expect(providers.google.callbackUrl).toBe(new URL("/api/auth/callback/google", page.url()).href);
+  }
+});
+
 test("owner sign-in remains usable at the 390px responsive baseline", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");

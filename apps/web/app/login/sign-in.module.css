@@ -88,6 +88,10 @@
 .button:hover { background: var(--rp-focus); border-color: var(--rp-focus); }
 .button:focus-visible { outline: 3px solid color-mix(in srgb, var(--rp-focus) 40%, transparent); outline-offset: 3px; }
 
+.alternative { margin-top: .65rem; }
+.alternative .button { background: var(--rp-surface); color: var(--rp-text); }
+.alternative .button:hover { border-color: var(--rp-focus); }
+
 .note {
   margin: .85rem 0 0;
   color: var(--rp-text-muted);

@@ -6,8 +6,10 @@ import { readCloudEnvironment } from "../lib/server/cloud-environment.ts";
 import { createOwnerActorResolver } from "../lib/server/github-owner-auth.ts";
 import {
   githubSubjectFromAccount,
+  googleOwnerIssuer,
   isConfiguredOwnerAccount,
   projectOwnerSession,
+  readGoogleOwnerConfiguration,
   readOwnerAuthConfiguration,
   updateOwnerAuthToken,
 } from "../lib/server/github-owner-configuration.ts";
@@ -18,6 +20,15 @@ const configuredEnvironment = {
   AUTH_GITHUB_SECRET: "test-client-secret",
   RACEPREDICTOR_OWNER_AUTH_SUBJECT: "github:59341274",
 };
+
+const googleEnvironment = {
+  ...configuredEnvironment,
+  AUTH_GOOGLE_ID: "fixture-client",
+  AUTH_GOOGLE_SECRET: "fixture-secret",
+  RACEPREDICTOR_OWNER_GOOGLE_SUBJECT: "fixture-google-owner",
+};
+const googleProfile = { iss: googleOwnerIssuer, sub: googleEnvironment.RACEPREDICTOR_OWNER_GOOGLE_SUBJECT };
+const googleAccount = { provider: "google", type: "oidc", providerAccountId: googleProfile.sub };
 
 test("GitHub owner configuration requires every server secret and one stable numeric subject", () => {
   assert.deepEqual(readOwnerAuthConfiguration(configuredEnvironment), { authSubject: "github:59341274" });
@@ -30,12 +41,12 @@ test("only the configured GitHub account survives sign-in, token, and session pr
   const otherAccount = { provider: "github", providerAccountId: "999" };
   assert.equal(githubSubjectFromAccount(ownerAccount), "github:59341274");
   assert.equal(githubSubjectFromAccount({ provider: "google", providerAccountId: "59341274" }), null);
-  assert.equal(isConfiguredOwnerAccount(ownerAccount, configuredEnvironment), true);
-  assert.equal(isConfiguredOwnerAccount(otherAccount, configuredEnvironment), false);
+  assert.equal(isConfiguredOwnerAccount(ownerAccount, undefined, configuredEnvironment), true);
+  assert.equal(isConfiguredOwnerAccount(otherAccount, undefined, configuredEnvironment), false);
 
-  const ownerToken = updateOwnerAuthToken({}, ownerAccount, configuredEnvironment);
+  const ownerToken = updateOwnerAuthToken({}, ownerAccount, undefined, configuredEnvironment);
   assert.deepEqual(ownerToken, { authSubject: "github:59341274" });
-  assert.deepEqual(updateOwnerAuthToken(ownerToken, null, {
+  assert.deepEqual(updateOwnerAuthToken(ownerToken, null, undefined, {
     ...configuredEnvironment,
     RACEPREDICTOR_OWNER_AUTH_SUBJECT: "github:999",
   }), {});
@@ -44,6 +55,66 @@ test("only the configured GitHub account survives sign-in, token, and session pr
   assert.equal((session.user as { id?: string }).id, "github:59341274");
   const rejectedSession = projectOwnerSession({ user: {} }, { authSubject: "github:999" }, configuredEnvironment);
   assert.equal((rejectedSession.user as { id?: string }).id, "");
+});
+
+test("Google requires complete configuration and verified OIDC claims for the exact pinned subject", () => {
+  assert.equal(isConfiguredOwnerAccount(googleAccount, googleProfile, googleEnvironment), true);
+  for (const environment of [
+    configuredEnvironment,
+    { ...googleEnvironment, AUTH_GOOGLE_ID: "" },
+    { ...googleEnvironment, AUTH_GOOGLE_SECRET: "" },
+    { ...googleEnvironment, RACEPREDICTOR_OWNER_GOOGLE_SUBJECT: "" },
+    { ...googleEnvironment, RACEPREDICTOR_OWNER_GOOGLE_SUBJECT: ` ${googleProfile.sub}` },
+  ]) {
+    assert.equal(readGoogleOwnerConfiguration(environment), null);
+    assert.equal(isConfiguredOwnerAccount(googleAccount, googleProfile, environment), false);
+    assert.equal(isConfiguredOwnerAccount({ provider: "github", providerAccountId: "59341274" }, undefined, environment), true);
+  }
+
+  const unrelated = { ...googleProfile, sub: "unrelated-google-account", email_verified: true };
+  assert.equal(isConfiguredOwnerAccount({ ...googleAccount, providerAccountId: unrelated.sub }, unrelated, googleEnvironment), false);
+  assert.equal(isConfiguredOwnerAccount(googleAccount, unrelated, googleEnvironment), false);
+  assert.equal(isConfiguredOwnerAccount({ ...googleAccount, type: "oauth" }, googleProfile, googleEnvironment), false);
+  assert.equal(isConfiguredOwnerAccount(googleAccount, { ...googleProfile, iss: "https://issuer.example" }, googleEnvironment), false);
+  assert.equal(isConfiguredOwnerAccount(googleAccount, undefined, googleEnvironment), false);
+});
+
+test("Google owner JWTs retain provenance and are refused when the binding changes", async () => {
+  const token = updateOwnerAuthToken({ authSubject: undefined as string | undefined }, googleAccount, googleProfile, googleEnvironment);
+  assert.match(token.authSubject ?? "", /^google:/u);
+  assert.deepEqual(updateOwnerAuthToken({ ...token }, null, undefined, googleEnvironment), token);
+  const legacy = { authSubject: configuredEnvironment.RACEPREDICTOR_OWNER_AUTH_SUBJECT };
+  let environment = googleEnvironment;
+  let lookupCount = 0;
+  const resolver = createOwnerActorResolver({
+    identities: {
+      async findByAuthSubject(subject) {
+        lookupCount += 1;
+        assert.equal(subject, legacy.authSubject);
+        return { userId: "existing-user", permittedAthleteIds: ["existing-athlete"] };
+      },
+    },
+    readSession: async () => projectOwnerSession({ user: { id: "" } }, token, environment),
+    readConfiguration: () => readOwnerAuthConfiguration(environment),
+  });
+  const request = new Request("https://racepredictor.example/dashboard");
+  const actor = await resolver(request);
+  assert.equal(actor?.userId, "existing-user");
+  assert.equal(actor?.activeAthleteId, "existing-athlete");
+
+  for (const revoked of [
+    { ...googleEnvironment, AUTH_GOOGLE_SECRET: "" },
+    { ...googleEnvironment, RACEPREDICTOR_OWNER_GOOGLE_SUBJECT: "different-google-owner" },
+    { ...googleEnvironment, RACEPREDICTOR_OWNER_AUTH_SUBJECT: "github:999" },
+  ]) {
+    environment = revoked;
+    assert.equal(await resolver(request), null);
+    assert.equal(updateOwnerAuthToken({ ...token }, null, undefined, revoked).authSubject, undefined);
+  }
+  assert.equal(lookupCount, 1);
+  assert.deepEqual(updateOwnerAuthToken({ ...legacy }, null, undefined, googleEnvironment), legacy);
+  assert.equal(projectOwnerSession({ user: { id: "" } }, legacy, configuredEnvironment).user.id, legacy.authSubject);
+  assert.equal(updateOwnerAuthToken({ ...legacy }, googleAccount, undefined, googleEnvironment).authSubject, undefined);
 });
 
 test("owner sessions resolve through persisted athlete access and carry every permitted scope", async () => {

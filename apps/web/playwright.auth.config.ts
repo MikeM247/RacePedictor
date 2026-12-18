@@ -4,6 +4,7 @@ import { e2eRepositoryRoot, e2eRoot } from "./e2e/fixture-paths.ts";
 
 const port = 3313;
 const baseURL = `http://127.0.0.1:${port}`;
+const googleConfigured = process.env.RACEPREDICTOR_E2E_GOOGLE_CONFIGURED === "true";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -35,6 +36,9 @@ export default defineConfig({
       AUTH_SECRET: "owner-auth-e2e-secret-with-at-least-32-characters",
       AUTH_GITHUB_ID: "owner-auth-e2e-client",
       AUTH_GITHUB_SECRET: "owner-auth-e2e-secret",
+      AUTH_GOOGLE_ID: googleConfigured ? "google-e2e-client" : "",
+      AUTH_GOOGLE_SECRET: googleConfigured ? "google-e2e-secret" : "",
+      RACEPREDICTOR_OWNER_GOOGLE_SUBJECT: googleConfigured ? "google-e2e-owner" : "",
       AUTH_URL: `http://owner-auth.test:${port}`,
       AUTH_TRUST_HOST: "true",
       RACEPREDICTOR_CLOUD_MODE: "enabled",

@@ -62,6 +62,7 @@ export class PrismaProviderOAuthAttemptRepository implements ProviderOAuthAttemp
 export function getCloudPrismaClient(): unknown;
 
 export class PrismaStravaIngestionJobRepository implements StravaIngestionJobRepository {
+  manualLatest(scope: import('../../../core/src/contracts/auth.ts').AthleteScope, create: boolean, now?: Date): Promise<import('../../../core/src/ports/strava-ingestion-worker.ts').StravaBackfillJobSummary | null>;
   constructor(input: { prisma: unknown });
   enqueueBatch: StravaIngestionJobRepository["enqueueBatch"];
   listRecentBackfills: StravaIngestionJobRepository["listRecentBackfills"];

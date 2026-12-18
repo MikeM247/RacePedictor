@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "codex/home-calendar-redesign": false,
-      "codex/owner-google-sign-in": false
+      "codex/owner-google-sign-in": false,
+      "codex/sync-latest-runs": false
     }
   },
   "framework": "nextjs",

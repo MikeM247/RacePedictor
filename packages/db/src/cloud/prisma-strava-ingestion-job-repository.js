@@ -15,6 +15,22 @@ export class PrismaStravaIngestionJobRepository {
     this.#prisma = prisma;
   }
 
+  async manualLatest(scope, create, now = new Date()) {
+    const athleteId = assertAthleteScope(scope);
+    return this.#prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${athleteId}), hashtext('strava-manual-latest'))`;
+      const connection = await tx.providerConnection.findUnique({ where: { athleteId_provider: { athleteId, provider: 'strava' } }, select: { id: true, status: true } });
+      if (!connection || connection.status !== 'connected') throw new Error('Strava connection unavailable');
+      let job = await tx.ingestionJob.findFirst({ where: { athleteId, kind: 'reconciliation', idempotencyKey: { startsWith: 'strava:manual-latest:' } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+      if (create && (!job || (!['queued', 'processing'].includes(job.status) && now.getTime() - job.updatedAt.getTime() >= 60000))) {
+        const request = stravaReconciliationRequestSchema.parse({ after: new Date(now.getTime() - 48 * 3600000).toISOString(), before: now.toISOString(), pageSize: 10, maxPages: 1, maxActivities: 10 });
+        job = await tx.ingestionJob.create({ data: { athleteId, providerConnectionId: connection.id, idempotencyKey: `strava:manual-latest:${now.toISOString()}`, kind: 'reconciliation', payload: batchPayload(request, initialBatchCheckpoint()), status: 'queued' } });
+      }
+      if (!job) return null;
+      return { jobId: job.id, status: job.status, createdAt: job.createdAt.toISOString(), updatedAt: job.updatedAt.toISOString(), availableAt: job.availableAt.toISOString(), completedAt: job.completedAt?.toISOString() ?? null, attemptCount: job.attemptCount, diagnosticCode: job.errorCode };
+    });
+  }
+
   async enqueueBatch(scope, input) {
     const athleteId = assertAthleteScope(scope);
     const request = input?.kind === "backfill"

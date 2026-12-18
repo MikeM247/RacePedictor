@@ -11,6 +11,8 @@ This guide covers the online Race Predictor Training workspace. Imported workout
 
 ## Owner recovery when workouts are missing
 
+On Training, **Sync latest runs** requests a check of up to ten Strava activities from the preceding 48 hours. The action queues work and does not promise that a particular run is present. Use **Check status**, then verify the run's date, title and distance in Training. When a job is waiting to retry, the shown time is its earliest eligibility, and pressing the sync button after that time can continue the same request. A completed check may have reached its ten-activity limit. The regular webhook and daily reconciliation remain active.
+
 1. Note the newest workout shown in Training and the newest workout shown in Strava. Record their dates, without sharing account credentials or raw activity data.
 2. Open **Settings → Connections**. If the status is **Action required**, use **Reconnect Strava** and complete authorization in Strava. If it says **Connected**, keep that connection and continue.
 3. Select **Import last 90 days** once if a recent import is not already queued. Use **Refresh status** to follow the newest request. Repeated requests do not repair a failed payload and can consume Strava's read budget.

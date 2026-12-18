@@ -1,6 +1,41 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAxeClean } from "./test-helpers.ts";
 
+test("Training requests latest sync and checks its status", async ({ page }) => {
+  let completed = false;
+  let requests = 0;
+  await page.route("**/api/v1/providers/strava/status", route => route.fulfill({ json: { data: { connection: { displayStatus: "connected" } } } }));
+  await page.route("**/api/v1/providers/strava/backfill", route => route.fulfill({ json: { data: { jobs: [] } } }));
+  await page.route("**/api/v1/activities**", route => route.fulfill({ json: { data: { items: [] } } }));
+  await page.route("**/api/v1/providers/strava/sync-latest", route => {
+    if (route.request().method() === "POST") { requests++; expect(route.request().postDataJSON()).toEqual({}); }
+    const job = requests ? { jobId: "synthetic", status: completed ? "completed" : "queued", createdAt: "2026-12-18T08:00:00Z", updatedAt: "2026-12-18T08:01:00Z", availableAt: "2026-12-18T08:00:00Z", completedAt: completed ? "2026-12-18T08:01:00Z" : null, attemptCount: 1, diagnosticCode: null } : null;
+    return route.fulfill({ status: route.request().method() === "POST" ? 202 : 200, json: { data: { job } } });
+  });
+  await page.goto("/dashboard");
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/activities$/u);
+  await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
+  const sync = page.getByRole("region", { name: "Sync latest runs" });
+  await sync.getByRole("button", { name: "Sync latest runs" }).click();
+  await expect(sync).toContainText("Queued");
+  completed = true;
+  await sync.getByRole("button", { name: "Check status" }).click();
+  await expect(sync).toContainText("Recent check finished");
+  await page.screenshot({ path: "../../scratch/sync-latest-training.png", fullPage: true });
+  expect(requests).toBe(1);
+});
+
+test("mobile navigation opens Training and marks it current", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Training" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/activities$/u);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
+});
+
 const localDate = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit",

@@ -5,6 +5,36 @@ import { PrismaStravaIngestionJobRepository } from "../src/cloud/index.js";
 
 const t0 = "2026-08-10T10:00:00.000Z";
 
+test("manual recent sync reuses a pending athlete job and keeps its bounded window", async () => {
+  const rows = [];
+  const tx = {
+    async $executeRaw() {},
+    providerConnection: { async findUnique({ where }) { return { id: where.athleteId_provider.athleteId, status: "connected" }; } },
+    ingestionJob: {
+      async findFirst({ where }) { return rows.find(row => row.athleteId === where.athleteId) ?? null; },
+      async create({ data }) {
+        const row = { ...data, id: "job-" + data.athleteId, createdAt: new Date(t0), updatedAt: new Date(t0), availableAt: new Date(t0), completedAt: null, attemptCount: 0, errorCode: null };
+        rows.push(row); return row;
+      },
+    },
+  };
+  const repository = new PrismaStravaIngestionJobRepository({ prisma: { $transaction: async fn => fn(tx) } });
+  const scope = athleteId => athleteScopeFor(buildActorContext({ userId: "owner", permittedAthleteIds: [athleteId], activeAthleteId: athleteId, requestId: "test", credentialKind: "session" }));
+  const first = await repository.manualLatest(scope("a"), true, new Date(t0));
+  const repeated = await repository.manualLatest(scope("a"), true, new Date("2026-08-10T10:01:00Z"));
+  await repository.manualLatest(scope("b"), true, new Date(t0));
+  assert.equal(repeated.jobId, first.jobId);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0].payload.request, { after: "2026-08-08T10:00:00.000Z", before: t0, pageSize: 10, maxPages: 1, maxActivities: 10 });
+  assert.equal("payload" in first, false);
+  rows[0].status = "completed";
+  const cooldown = await repository.manualLatest(scope("a"), true, new Date("2026-08-10T10:00:59.000Z"));
+  assert.equal(cooldown.jobId, first.jobId);
+  assert.equal(rows.length, 2);
+  await repository.manualLatest(scope("a"), true, new Date("2026-08-10T10:01:01.000Z"));
+  assert.equal(rows.length, 3);
+});
+
 test("recent backfill status is athlete-scoped and omits private job payload", async () => {
   let query;
   const repository = new PrismaStravaIngestionJobRepository({

@@ -29,6 +29,7 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
   const primaryLinks: NavigationLink[] = [
     { page: "home", href: "/dashboard", label: "Home" },
     ...(coachAvailable ? [{ page: "coach" as const, href: "/dashboard/coach", label: "Coach" }] : []),
+    { page: "training", href: "/dashboard/activities", label: "Training" },
     { page: "calendar", href: "/dashboard/calendar", label: "Calendar" },
     { page: "readiness", href: "/dashboard/readiness", label: "Readiness" },
   ];
@@ -62,6 +63,8 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
         ? "M4 4h16v12H9l-5 4V4Z"
         : link.page === "calendar"
           ? "M4 5h16v16H4ZM4 10h16M8 2v6M16 2v6"
+          : link.page === "training"
+            ? "M3 12h3l2-5 4 10 3-7 2 2h4"
           : link.page === "readiness"
             ? "M4 19V9M10 19V5M16 19v-7M22 19H2"
             : "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z";

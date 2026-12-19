@@ -1094,20 +1094,17 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     if (!loadedOnce.current || loadedRange !== range.month) setState("loading");
     setMessage("Loading the approved schedule…");
     try {
-      const [response, active, todayContext] = await Promise.all([
-        apiRequest(`/api/v1/coaching/calendar?from=${range.from}&to=${range.to}`, { signal: request.signal }),
+      const supplemental = Promise.all([
         apiRequest("/api/v1/coaching/plans/active", { signal: request.signal }).catch(() => null),
         apiRequest("/api/v1/coaching/today", { signal: request.signal }).catch(() => null),
       ]);
+      const response = await apiRequest(`/api/v1/coaching/calendar?from=${range.from}&to=${range.to}`, { signal: request.signal });
       if (calendarRequestRef.current !== request) return;
       const calendarData = calendarRouteDataSchema.parse(response);
       if (calendarData.from !== range.from || calendarData.to !== range.to) {
         throw new Error("Calendar response did not match the requested date range.");
       }
-      const activeRecord = asRecord(active);
-      const startsOn = String(activeRecord.startsOn ?? "");
-      const endsOn = String(activeRecord.endsOn ?? "");
-      const timezone = String(calendarData.timezone ?? activeRecord.timezone ?? timezoneDefault);
+      const timezone = String(calendarData.timezone ?? timezoneDefault);
       setPlanTimezone(timezone);
       if (!loadedOnce.current && !initialDateResolved.current) {
         initialDateResolved.current = true;
@@ -1117,9 +1114,15 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
           if (!resolvedToday.startsWith(range.month)) return;
         }
       }
-      setPlanRange(/^\d{4}-\d{2}-\d{2}$/.test(startsOn) && /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? { startsOn, endsOn } : null);
-      const stale = asRecord(asRecord(todayContext).stale);
-      setStaleMessage(stale.isStale === true ? String(stale.reason ?? "The approved schedule was built from older activity history.") : undefined);
+      void supplemental.then(([active, todayContext]) => {
+        if (request.signal.aborted || calendarRequestRef.current !== request) return;
+        const activeRecord = asRecord(active);
+        const startsOn = String(activeRecord.startsOn ?? "");
+        const endsOn = String(activeRecord.endsOn ?? "");
+        setPlanRange(/^\d{4}-\d{2}-\d{2}$/.test(startsOn) && /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? { startsOn, endsOn } : null);
+        const stale = asRecord(asRecord(todayContext).stale);
+        setStaleMessage(stale.isStale === true ? String(stale.reason ?? "The approved schedule was built from older activity history.") : undefined);
+      });
       const normalizedSessions = normalizeCalendarSessions(calendarData);
       const normalizedActivities = normalizeCalendarActivities(calendarData);
       setSessions(normalizedSessions);
@@ -1490,7 +1493,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const title = selectedDetail.kind === "day" ? `Day details — ${formatCoachingDate(date, "UTC")}` : hasRecords ? "Run details" : selectedSession ? "Plan details" : "Calendar details";
 
     return <div className="coach-dialog-backdrop" aria-hidden={Boolean(selectedCalendarActivity) || undefined} inert={Boolean(selectedCalendarActivity) || undefined}><section ref={detailModal.dialogRef} onKeyDown={detailModal.onKeyDown} className="coach-dialog coach-dialog--calendar-detail" role="dialog" aria-modal="true" aria-labelledby="calendar-detail-title">
-      <div className="calendar-detail-heading"><div><p className="eyebrow">{formatCoachingDate(date, planTimezone)}</p><h2 id="calendar-detail-title">{title}</h2></div><button autoFocus className="button button-secondary" type="button" onClick={() => setSelectedDetail(null)}>Close details</button></div>
+      <div className="calendar-detail-heading"><div><p className="eyebrow">{formatCoachingDate(date, planTimezone)}</p><h2 id="calendar-detail-title">{title}</h2></div><button autoFocus className="button button-secondary" type="button" aria-label="Close details" onClick={() => setSelectedDetail(null)}>× <span aria-hidden="true">Close</span></button></div>
       {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={() => void loadCalendar()}>Retry calendar</button></div> : null}
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
         {dayActivities.map((activity) => {
@@ -1503,7 +1506,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
         <p className="eyebrow">Active plan · session scheduled for this date</p>
         {daySessions.length > 0
           ? <>{hasRecords ? <p className="adjustment-cue">This scheduled session is context only; it does not indicate that any recorded run completed the prescription.</p> : null}{daySessions.map((session) => renderSessionCard(session, true))}</>
-          : <p className="adjustment-cue">{planRange ? "No session scheduled in the active plan for this date." : "No active plan."}</p>}
+          : <p className="adjustment-cue">{planRange ? "No session scheduled in the active plan for this date." : planReadStatus === "none" ? "No active plan." : "No scheduled session details available for this date."}</p>}
       </section>
     </section></div>;
   }
@@ -1557,7 +1560,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       const record = activityDetails[selectedCalendarActivity];
       const summary = activities.find(activity => activity.id === selectedCalendarActivity);
       const status = record?.status === "error" ? "error" : record?.status === "success" && record.activity ? "ready" : "loading";
-      return <ActivityDetailDialog presentation="inline" open title={record?.activity?.title || summary?.title || "Activity details"} parentLabel="Back to Calendar" onClose={() => { setSelectedCalendarActivity(null); requestAnimationFrame(() => requestAnimationFrame(() => detailLauncherRef.current?.focus({ preventScroll: true }))); }} returnFocusRef={detailLauncherRef} fallbackFocus={() => document.getElementById(`calendar-day-${selectedDate}`)} status={status} error={record?.error} onRetry={status === "error" ? () => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); } : undefined}>
+      return <ActivityDetailDialog open title={record?.activity?.title || summary?.title || "Activity details"} parentLabel="Back to Calendar" onClose={() => { setSelectedCalendarActivity(null); requestAnimationFrame(() => requestAnimationFrame(() => detailLauncherRef.current?.focus({ preventScroll: true }))); }} returnFocusRef={detailLauncherRef} fallbackFocus={() => document.getElementById(`calendar-day-${selectedDate}`)} status={status} error={record?.error} onRetry={status === "error" ? () => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); } : undefined}>
         {record?.activity ? <ActivityRecordContent activity={record.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={1} showTitle={false} /> : null}
       </ActivityDetailDialog>;
     })() : null}

@@ -6,7 +6,8 @@
       "codex/owner-google-sign-in": false,
       "codex/sync-latest-runs": false,
       "codex/mobile-sync-dialog": false,
-      "codex/sync-status-log": false
+      "codex/sync-status-log": false,
+      "codex/calendar-day-dialog": false
     }
   },
   "framework": "nextjs",

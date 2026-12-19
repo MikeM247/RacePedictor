@@ -184,18 +184,13 @@ test("mixed multiple records open independently with original/history and feedba
     await expect(dialog).toBeVisible();
     await expect(dialog.locator(".activity-dialog-header .detail-back-button")).toBeFocused();
     await expect(dialog.locator(".activity-dialog-logo")).toHaveCount(0);
-    await expect(dialog).toHaveClass(/activity-detail-inline/);
+    await expect(dialog).toHaveClass(/activity-detail-dialog/);
     await expect(dialog).toContainText("Run at a glance");
     await expect(dialog).toContainText("Athlete feedback");
     await expect(dialog.getByRole("heading", { name: "AI coach feedback", exact: true })).toHaveCount(1);
     await expect(dialog).not.toContainText(activity.id === "recorded-1" ? "Recorded run 2" : "Recorded run 1");
-    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    const closeMenu = page.getByRole("button", { name: "Close navigation", exact: true });
-    if (await closeMenu.isVisible()) await closeMenu.click();
-    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(false);
-    if (activity.id === "recorded-1") await expectAxeClean(page, "in-page Activity detail panel");
+    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(true);
+    if (activity.id === "recorded-1") await expectAxeClean(page, "Activity detail dialog");
     await dialog.locator(".detail-back-button").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(launcher).toBeFocused();
@@ -245,7 +240,7 @@ test("compact day summary opens one full activity, preserves deep links, history
   await page.screenshot({ path: path.join(e2eRoot, "companion-calendar-mobile.png"), fullPage: true });
 });
 
-test("activity detail keeps dashboard navigation available across responsive widths", async ({ page }) => {
+test("activity detail returns to dashboard navigation across responsive widths", async ({ page }) => {
   await mockCompanion(page);
   for (const width of [320, 390, 768, 1024, 1440, 720]) {
     await page.setViewportSize({ width, height: 844 });
@@ -254,7 +249,7 @@ test("activity detail keeps dashboard navigation available across responsive wid
     await launcher.click();
     const dialog = page.getByRole("dialog", { name: "Recorded run 1" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/activity-detail-inline/);
+    await expect(dialog).toHaveClass(/activity-detail-dialog/);
     expect((await dialog.boundingBox())?.width).toBeLessThanOrEqual(width);
     await expect(dialog.locator(".activity-dialog-logo")).toHaveCount(0);
     await expect(dialog.locator(".detail-primary-metrics")).toBeVisible();
@@ -262,12 +257,7 @@ test("activity detail keeps dashboard navigation available across responsive wid
     expect(metricColumns).toBe(width <= 767 ? 2 : 4);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    const closeMenu = page.getByRole("button", { name: "Close navigation", exact: true });
-    if (await closeMenu.isVisible()) await closeMenu.click();
-    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(false);
+    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(true);
     await dialog.locator(".detail-back-button").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(launcher).toBeFocused();
@@ -275,6 +265,7 @@ test("activity detail keeps dashboard navigation available across responsive wid
   }
   await page.goto(`/dashboard/calendar?date=${date}`);
   await page.getByRole("button", { name: "Open activity: Recorded run 1" }).click();
+  await page.getByRole("dialog", { name: "Recorded run 1" }).locator(".detail-back-button").click();
   const menu = page.getByRole("button", { name: "Open navigation", exact: true });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("link", { name: "Home", exact: true }).click();

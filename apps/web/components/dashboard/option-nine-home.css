@@ -215,3 +215,7 @@
 }
 
 .option-nine-home .app-dialog .close{width:44px;height:44px}
+.option-nine-home .home-sync-actions { display:flex; align-items:center; justify-content:flex-end; gap:16px; }
+@media(max-width:600px) { .option-nine-home .page-head { align-items:flex-start; gap:8px; } .option-nine-home .page-head > div:first-child { min-width:0; } .option-nine-home .home-sync-actions { flex:none; } }
+@media(max-width:760px) { .option-nine-home:has(.dashboard-mobile-header) .app-main { padding-top:calc(80px + env(safe-area-inset-top)); } }
+@media(min-width:768px) { .option-nine-home:has(> .dashboard-nav) { display:grid; grid-template-columns:180px minmax(0,1fr); align-items:start; } .option-nine-home:has(> .dashboard-nav) .app-main { width:100%; min-width:0; } }

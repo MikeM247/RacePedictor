@@ -4,6 +4,7 @@ import type { DeploymentEnvironment } from "../../lib/server/deployment-environm
 type DashboardFeatures = {
   deploymentEnvironment?: DeploymentEnvironment;
   coachAvailable: boolean;
+  syncAvailable?: boolean;
   milestoneHomeEnabled?: boolean;
   calendarMonthSummaryEnabled?: boolean;
 };
@@ -13,6 +14,7 @@ const DashboardFeaturesContext = createContext<DashboardFeatures>({
 export function DashboardFeaturesProvider({
   deploymentEnvironment = "Unknown",
   coachAvailable,
+  syncAvailable = false,
   milestoneHomeEnabled = false,
   calendarMonthSummaryEnabled = false,
   children,
@@ -21,7 +23,7 @@ export function DashboardFeaturesProvider({
 }) {
   return (
     <DashboardFeaturesContext.Provider
-      value={{ coachAvailable, milestoneHomeEnabled, calendarMonthSummaryEnabled, deploymentEnvironment }}
+      value={{ coachAvailable, syncAvailable, milestoneHomeEnabled, calendarMonthSummaryEnabled, deploymentEnvironment }}
     >
       {children}
     </DashboardFeaturesContext.Provider>

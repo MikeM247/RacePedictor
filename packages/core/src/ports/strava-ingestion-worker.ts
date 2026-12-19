@@ -44,9 +44,12 @@ export type StravaJobClaimRequest = Readonly<{
   maxAttempts: number;
 }>;
 
+export type StravaSyncResult = Readonly<{ added: number; updated: number; unchanged: number }>;
+
 export type StravaJobCompletion = Readonly<{
   job: ClaimedStravaIngestionJob;
   occurredAt: string;
+  result?: StravaSyncResult;
 }>;
 
 export type StravaJobFailure = StravaJobCompletion & Readonly<{
@@ -62,6 +65,7 @@ export type StravaBackfillJobSummary = Readonly<{
   completedAt: string | null;
   attemptCount: number;
   diagnosticCode: string | null;
+  result?: StravaSyncResult;
 }>;
 
 /** Durable state transitions must compare the claim's lease token. */

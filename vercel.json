@@ -5,7 +5,8 @@
       "codex/home-calendar-redesign": false,
       "codex/owner-google-sign-in": false,
       "codex/sync-latest-runs": false,
-      "codex/mobile-sync-dialog": false
+      "codex/mobile-sync-dialog": false,
+      "codex/sync-status-log": false
     }
   },
   "framework": "nextjs",

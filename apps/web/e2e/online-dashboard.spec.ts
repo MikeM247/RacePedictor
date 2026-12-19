@@ -4,12 +4,14 @@ import { expectAxeClean } from "./test-helpers.ts";
 test("Training requests latest sync and checks its status", async ({ page }) => {
   let completed = false;
   let requests = 0;
+  let releasePost!: () => void;
+  const postGate = new Promise<void>((resolve) => { releasePost = resolve; });
   await page.route("**/api/v1/providers/strava/status", route => route.fulfill({ json: { data: { connection: { displayStatus: "connected" } } } }));
   await page.route("**/api/v1/providers/strava/backfill", route => route.fulfill({ json: { data: { jobs: [] } } }));
   await page.route("**/api/v1/activities**", route => route.fulfill({ json: { data: { items: [] } } }));
-  await page.route("**/api/v1/providers/strava/sync-latest", route => {
-    if (route.request().method() === "POST") { requests++; expect(route.request().postDataJSON()).toEqual({}); }
-    const job = requests ? { jobId: "synthetic", status: completed ? "completed" : "queued", createdAt: "2026-12-18T08:00:00Z", updatedAt: "2026-12-18T08:01:00Z", availableAt: "2026-12-18T08:00:00Z", completedAt: completed ? "2026-12-18T08:01:00Z" : null, attemptCount: 1, diagnosticCode: null } : null;
+  await page.route("**/api/v1/providers/strava/sync-latest", async route => {
+    if (route.request().method() === "POST") { requests++; expect(route.request().postDataJSON()).toEqual({}); await postGate; }
+    const job = requests ? { jobId: "synthetic", status: completed ? "completed" : "queued", createdAt: "2026-12-18T08:00:00Z", updatedAt: "2026-12-18T08:01:00Z", availableAt: "2026-12-18T08:00:00Z", completedAt: completed ? "2026-12-18T08:01:00Z" : null, attemptCount: 1, diagnosticCode: null, ...(completed ? { result: { added: 1, updated: 0, unchanged: 2 } } : {}) } : null;
     return route.fulfill({ status: route.request().method() === "POST" ? 202 : 200, json: { data: { job } } });
   });
   await page.goto("/dashboard");
@@ -19,10 +21,20 @@ test("Training requests latest sync and checks its status", async ({ page }) => 
   await page.getByRole("button", { name: "Sync", exact: true }).click();
   const sync = page.getByRole("dialog", { name: "Sync with Strava" });
   await sync.getByRole("button", { name: "Sync latest activities" }).click();
-  await expect(sync).toContainText("Queued");
+  await expect(sync).toContainText("Requesting sync");
+  await expect(sync.getByRole("button", { name: "Sync in progress" })).toBeDisabled();
+  await sync.getByRole("button", { name: "Close sync dialog" }).click();
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(sync.getByRole("button", { name: "Sync latest activities" })).toBeDisabled();
+  releasePost();
+  await expect(sync).toContainText("Sync queued");
+  await sync.getByRole("button", { name: "Close sync dialog" }).click();
+  await page.goto("/dashboard/calendar");
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  await expect(sync.getByRole("button", { name: "Sync in progress" })).toBeDisabled();
   completed = true;
   await sync.getByRole("button", { name: "Check status" }).click();
-  await expect(sync).toContainText("Recent check finished");
+  await expect(sync).toContainText("Sync complete. 1 added · 0 updated · 2 unchanged.");
   await page.screenshot({ path: "../../scratch/sync-latest-training.png", fullPage: true });
   expect(requests).toBe(1);
 });
@@ -717,7 +729,10 @@ test("Home and Calendar expose accessible sync at phone and desktop widths", asy
       const dialog = page.getByRole("dialog", { name: "Sync with Strava" });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Sync latest activities" }).click();
-      await expect(dialog.getByRole("alert")).toContainText("Sync is paused");
+      await expect(dialog.getByRole("status", { name: "Sync status" })).toContainText("Could not confirm the request");
+      await expect(dialog.getByRole("button", { name: "Sync latest activities" })).toBeDisabled();
+      await dialog.getByRole("button", { name: "Check status" }).click();
+      await expect(dialog.getByRole("button", { name: "Sync latest activities" })).toBeEnabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();

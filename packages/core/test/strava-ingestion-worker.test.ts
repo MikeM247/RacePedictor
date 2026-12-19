@@ -116,6 +116,30 @@ test("unexpected worker failure is scheduled durably and processJob cannot steal
   assert.equal(harness.jobs.records.get("job-second")?.availableAt, "2026-08-10T10:01:00.000Z");
 });
 
+test("latest reconciliation reports exact added, updated and unchanged totals from one complete attempt", async () => {
+  const harness = createHarness();
+  const scope = athleteScopeFor(buildActorContext({
+    userId: "owner-a", permittedAthleteIds: ["athlete-a"], activeAthleteId: "athlete-a",
+    requestId: "request-latest", credentialKind: "session",
+  }));
+  const { jobId } = await harness.processor.enqueueReconciliation(scope, {
+    after: "2026-08-01T00:00:00.000Z", before: "2026-08-02T00:00:00.000Z", pageSize: 10, maxPages: 1, maxActivities: 10,
+  });
+  const record = harness.jobs.records.get(jobId)!;
+  record.event = { ...record.event, checkpoint: successfulBatch("reconciliation").checkpoint } as StravaIngestionJobEvent;
+  const sample = { state: "applied" as const, activityId: "sample", revision: 1, rawObjectKeys: [] };
+  harness.batchOutcomes.push({
+    ...successfulBatch("reconciliation"), activitiesDiscovered: 3,
+    outcomes: [
+      { ...sample, created: true, changed: true },
+      { ...sample, created: false, changed: true },
+      { ...sample, created: false, changed: false },
+    ],
+  });
+  assert.equal((await harness.processor.processJob(jobId, "latest-count-test")).state, "completed");
+  assert.deepEqual(harness.jobs.results.get(jobId), { added: 1, updated: 1, unchanged: 1 });
+});
+
 test("bounded backfill and reconciliation windows enqueue idempotently and use the same athlete fence", async () => {
   const harness = createHarness();
   const scope = athleteScopeFor(buildActorContext({
@@ -343,8 +367,11 @@ class MemoryJobRepository implements StravaIngestionJobRepository {
     return this.claim(this.records.get(jobId) ?? null, input);
   }
 
+  readonly results = new Map<string, StravaJobCompletion["result"]>();
+
   async markCompleted(input: StravaJobCompletion) {
     this.finalize(input.job, "completed", null);
+    this.results.set(input.job.id, input.result);
   }
 
   async markRetry(input: StravaJobFailure & {

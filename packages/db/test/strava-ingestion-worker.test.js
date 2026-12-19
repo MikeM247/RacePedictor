@@ -28,8 +28,11 @@ test("manual recent sync reuses a pending athlete job and keeps its bounded wind
   assert.deepEqual(rows[0].payload.request, { after: "2026-08-08T10:00:00.000Z", before: t0, pageSize: 10, maxPages: 1, maxActivities: 10 });
   assert.equal("payload" in first, false);
   rows[0].status = "completed";
+  rows[0].payload.result = { added: 1, updated: 0, unchanged: 2, private: "not projected" };
   const cooldown = await repository.manualLatest(scope("a"), true, new Date("2026-08-10T10:00:59.000Z"));
   assert.equal(cooldown.jobId, first.jobId);
+  assert.deepEqual(cooldown.result, { added: 1, updated: 0, unchanged: 2 });
+  assert.equal("payload" in cooldown, false);
   assert.equal(rows.length, 2);
   await repository.manualLatest(scope("a"), true, new Date("2026-08-10T10:01:01.000Z"));
   assert.equal(rows.length, 3);

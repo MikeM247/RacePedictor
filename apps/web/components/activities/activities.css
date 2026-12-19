@@ -396,3 +396,5 @@
 .journal-section-row { display: grid; grid-template-columns: 10rem 1fr 2fr; gap: .5rem; }
 .journal-form-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 @media (max-width: 640px) { .journal-section-row { grid-template-columns: 1fr; } }
+.activity-count { flex-wrap:wrap; }
+@media(max-width:767px) { .activity-list { max-height:none; overflow-y:visible; } }

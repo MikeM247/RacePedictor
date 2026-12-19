@@ -4,7 +4,8 @@
     "deploymentEnabled": {
       "codex/home-calendar-redesign": false,
       "codex/owner-google-sign-in": false,
-      "codex/sync-latest-runs": false
+      "codex/sync-latest-runs": false,
+      "codex/mobile-sync-dialog": false
     }
   },
   "framework": "nextjs",

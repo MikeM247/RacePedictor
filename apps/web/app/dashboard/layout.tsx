@@ -15,6 +15,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <DashboardFeaturesProvider
       deploymentEnvironment={readDeploymentEnvironment()}
       coachAvailable={coachAvailable}
+      syncAvailable={shouldRenderOnlineUi(environment)}
       milestoneHomeEnabled={milestoneHomeEnabled()}
       calendarMonthSummaryEnabled={calendarMonthSummaryEnabled()}
     >

@@ -35,6 +35,7 @@ import {
   restoreRecoveryFocus,
 } from "../../lib/recovery-context.ts";
 import { useDashboardFeatures } from "./dashboard-feature-context";
+import { SyncLatest } from "../activities/sync-latest";
 import { NativeModal } from "../coaching/native-modal";
 import { DashboardNavigation } from "./dashboard-navigation";
 import { millisecondsUntilLocalMidnight } from "../../lib/home-midnight.ts";
@@ -418,6 +419,7 @@ export function OptionNineHome({
       );
     }
   }, [training.data]);
+  const { syncAvailable } = useDashboardFeatures();
   const raceName = target?.eventName || next?.title || "";
   const split = /^(.*?)\s+(\d+(?:\.\d+)?\s*km)\.?$/i.exec(raceName);
   const days = target ? daysUntil(target.date, today) : null;
@@ -430,7 +432,7 @@ export function OptionNineHome({
           <h1 ref={reviewReturnFocus} tabIndex={-1}>One milestone closer.</h1>
             <p>Your next goal in focus. See how far you’ve already come.</p>
           </div>
-          <span className="small-note">{date}</span>
+          <div className="home-sync-actions"><span className="small-note">{date}</span>{syncAvailable && <SyncLatest onRefreshTraining={() => training.refresh()} />}</div>
         </header>
         <div className="spotlight-grid">
           <section

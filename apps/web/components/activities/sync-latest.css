@@ -1,0 +1,10 @@
+.sync-trigger { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:8px 12px; border:1px solid var(--rp-border,#486470); border-radius:7px; background:var(--rp-surface,#102937); color:var(--rp-text,#e3f6fa); font:inherit; cursor:pointer; flex:none; }
+.sync-trigger:focus-visible,.sync-close:focus-visible { outline:3px solid #65dce6; outline-offset:2px; }
+dialog.sync-dialog { box-sizing:border-box; width:min(560px,calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--rp-border,#486470); border-radius:12px; background:var(--rp-surface,#10232f); color:var(--rp-text,#f3f8fb); }
+dialog.sync-dialog .road-dialog-content { padding:24px; }
+.sync-dialog-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.sync-dialog-heading h2 { margin:0; font-size:22px; }
+.sync-close { min-width:44px; min-height:44px; border:0; background:transparent; color:inherit; font-size:28px; cursor:pointer; }
+.sync-dialog p { line-height:1.5; overflow-wrap:anywhere; }
+.sync-dialog-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+@media(max-width:480px) { dialog.sync-dialog .road-dialog-content { padding:16px; } .sync-dialog-actions { flex-direction:column; } }

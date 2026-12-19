@@ -16,8 +16,9 @@ test("Training requests latest sync and checks its status", async ({ page }) => 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" }).click();
   await expect(page).toHaveURL(/\/dashboard\/activities$/u);
   await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
-  const sync = page.getByRole("region", { name: "Sync latest runs" });
-  await sync.getByRole("button", { name: "Sync latest runs" }).click();
+  await page.getByRole("button", { name: "Sync", exact: true }).click();
+  const sync = page.getByRole("dialog", { name: "Sync with Strava" });
+  await sync.getByRole("button", { name: "Sync latest activities" }).click();
   await expect(sync).toContainText("Queued");
   completed = true;
   await sync.getByRole("button", { name: "Check status" }).click();
@@ -701,4 +702,25 @@ test("online Settings connects and disconnects Strava, pairs once, reports statu
   await page.getByText("Paired computer", { exact: true }).click();
   await expect(page.getByText("Revoked", { exact: true })).toBeVisible();
   await expect(page.getByLabel("One-time device credential")).toHaveCount(0);
+});
+
+test("Home and Calendar expose accessible sync at phone and desktop widths", async ({ page }) => {
+  await page.route("**/api/v1/providers/strava/status", route => route.fulfill({ json: { data: { connection: { displayStatus: "connected" } } } }));
+  await page.route("**/api/v1/providers/strava/sync-latest", route => route.fulfill({ status: route.request().method() === "POST" ? 503 : 200, json: route.request().method() === "POST" ? { error: { message: "Sync is paused" } } : { data: { job: null } } }));
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ["/dashboard", "/dashboard/calendar"]) {
+      await page.goto(path);
+      const trigger = page.getByRole("button", { name: "Sync", exact: true });
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      const dialog = page.getByRole("dialog", { name: "Sync with Strava" });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Sync latest activities" }).click();
+      await expect(dialog.getByRole("alert")).toContainText("Sync is paused");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+  }
 });

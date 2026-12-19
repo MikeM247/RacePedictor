@@ -56,8 +56,8 @@ test("F03 opens the persisted review from Training and Calendar without a write"
   await page.goto("/dashboard/calendar?date=2026-09-15");
   const day = page.locator(".calendar-day").filter({ hasText: "F03 recorded run" });
   await day.click();
-  await page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View activity: F03 recorded run" }).click();
-  const dialog = page.getByRole("dialog", { name: "F03 recorded run" });
+  const dialog = page.getByRole("dialog", { name: /^Day details/ });
+  await dialog.getByRole("button", { name: "View activity: F03 recorded run" }).click();
   await expect(dialog.getByRole("heading", { name: "A controlled recorded run." })).toBeVisible();
   await expect(dialog.getByText("Suggested plan match — not confirmed", { exact: false })).toBeVisible();
   await dialog.getByText("Review evidence").click();

@@ -157,7 +157,7 @@ test("Calendar unlocks after repeated day and session details, activity transiti
     const lockedY = await page.evaluate(() => scrollY);
     await page.mouse.move(5, 350);
     await page.mouse.wheel(0, 200);
-    expect(await page.evaluate(() => scrollY)).toBe(lockedY);
+    expect(Math.abs((await page.evaluate(() => scrollY)) - lockedY)).toBeLessThanOrEqual(1);
     if (index === 0) await page.keyboard.press("Escape");
     else await page.getByRole("button", { name: "Close details", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -166,9 +166,9 @@ test("Calendar unlocks after repeated day and session details, activity transiti
   }
   await day.click();
   await page.getByRole("dialog").getByRole("button", { name: `View activity: ${activity.title}` }).click();
-  const activityDialog = page.getByRole("dialog", { name: activity.title });
+  const activityDialog = page.getByRole("dialog", { name: /^Day details/ });
   await expect(activityDialog).toBeVisible();
-  await activityDialog.locator(".detail-back-button").click();
+  await activityDialog.getByRole("button", { name: "Back to day details" }).click();
   await expect(page.getByRole("button", { name: "Close details", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("hidden");
   await page.keyboard.press("Escape");

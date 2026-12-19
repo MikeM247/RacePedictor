@@ -46,7 +46,7 @@ async function fixture(page: Page, status: "ready" | "none" | "stale" | "error" 
     if (/\/(feedback|reflection|coach-review)$/.test(url.pathname)) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "Unavailable" } }) });
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
-  await page.route("**/api/v1/coaching/calendar?**", route => route.fulfill({ json: { data: { from: "2026-09-28", to: "2026-11-01", timezone: "Africa/Johannesburg", sessions: [], activities: [{ ...record, localDate: "2026-10-04" }], historicalSessions: [], activitiesReadStatus: "available" } } }));
+  await page.route("**/api/v1/coaching/calendar?**", route => route.fulfill({ json: { data: { from: "2026-09-28", to: "2026-11-01", timezone: "Africa/Johannesburg", sessions: [], activities: [{ id: record.id, athleteId: record.athleteId, title: record.title, occurredAt: record.occurredAt, localOccurredAt: record.localOccurredAt, sport: record.sport, distanceM: record.distanceM, elapsedTimeS: record.elapsedTimeS, avgPaceSecPerKm: record.avgPaceSecPerKm, elevationGainM: record.elevationGainM, hrAvailable: record.hrAvailable, cadenceAvailable: record.cadenceAvailable, localDate: "2026-10-04" }], historicalSessions: [], activitiesReadStatus: "available" } } }));
   return releaseLoading;
 }
 
@@ -182,7 +182,7 @@ test("Calendar activity detail uses the same all-splits chart and scrollable tab
   await page.goto("/dashboard/calendar?date=2026-10-04");
   const directLauncher = page.getByRole("button", { name: "Open activity: Sunday race" });
   await directLauncher.click();
-  const dialog = page.getByRole("dialog", { name: "Sunday race" });
+  const dialog = page.getByRole("dialog", { name: /^Day details/ });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator(".activity-dialog-logo")).toHaveCount(0);
   const comparison = dialog.getByRole("region", { name: "Split pace comparison" });
@@ -192,7 +192,7 @@ test("Calendar activity detail uses the same all-splits chart and scrollable tab
   await expect(directLauncher).toBeFocused();
   await page.locator(".calendar-day").filter({ has: page.locator('time[datetime="2026-10-04"]') }).click();
   await page.getByRole("dialog", { name: /^Day details/ }).getByRole("button", { name: "View activity: Sunday race" }).click();
-  await expect(page.getByRole("dialog", { name: "Sunday race" }).getByRole("region", { name: "Split pace comparison" }).getByRole("table")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Day details/ }).getByRole("region", { name: "Split pace comparison" }).getByRole("table")).toBeVisible();
   expectNoApplicationWrites(writes);
 });
 

@@ -27,7 +27,8 @@ export class PrismaStravaIngestionJobRepository {
         job = await tx.ingestionJob.create({ data: { athleteId, providerConnectionId: connection.id, idempotencyKey: `strava:manual-latest:${now.toISOString()}`, kind: 'reconciliation', payload: batchPayload(request, initialBatchCheckpoint()), status: 'queued' } });
       }
       if (!job) return null;
-      return { jobId: job.id, status: job.status, createdAt: job.createdAt.toISOString(), updatedAt: job.updatedAt.toISOString(), availableAt: job.availableAt.toISOString(), completedAt: job.completedAt?.toISOString() ?? null, attemptCount: job.attemptCount, diagnosticCode: job.errorCode };
+      const result = job.status === "completed" ? syncResult(job.payload?.result) : undefined;
+      return { ...(result ? { result } : {}), jobId: job.id, status: job.status, createdAt: job.createdAt.toISOString(), updatedAt: job.updatedAt.toISOString(), availableAt: job.availableAt.toISOString(), completedAt: job.completedAt?.toISOString() ?? null, attemptCount: job.attemptCount, diagnosticCode: job.errorCode };
     });
   }
 
@@ -235,6 +236,9 @@ export class PrismaStravaIngestionJobRepository {
       };
       if ((outcome === "retry" || outcome === "deferred") && completion.batchPayload) {
         data.payload = completion.batchPayload;
+      }
+      if (outcome === "completed" && completion.result && completion.job.event.kind === "reconciliation") {
+        data.payload = { ...batchPayload(completion.job.event.request, completion.job.event.checkpoint), result: completion.result };
       }
       const updated = await transaction.ingestionJob.updateMany({
         where: {
@@ -449,6 +453,12 @@ function validateClaim(input) {
   };
 }
 
+function syncResult(value) {
+  if (!value || ![value.added, value.updated, value.unchanged].every((n) => Number.isInteger(n) && n >= 0 && n <= 10)) return undefined;
+  const { added, updated, unchanged } = value;
+  return added + updated + unchanged <= 10 ? { added, updated, unchanged } : undefined;
+}
+
 function validateCompletion(input) {
   if (!input?.job || typeof input.job !== "object") throw new Error("Claimed job is required");
   assertIdentifier(input.job.id, "Job id");
@@ -477,6 +487,7 @@ function validateCompletion(input) {
     diagnosticCode,
     availableAt: input.availableAt ? assertDate(input.availableAt, "Job retry time") : null,
     batchPayload: checkpointPayload,
+    result: syncResult(input.result),
   };
 }
 

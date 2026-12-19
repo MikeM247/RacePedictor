@@ -192,8 +192,23 @@ export class StravaIngestionJobProcessor {
       );
     }
 
+    // The outcomes are invocation-local; only publish exact counts if this
+    // invocation observed the complete job and there was no earlier attempt.
+    const outcomes = batch.outcomes;
+    const result = job.event.kind === "reconciliation" && job.event.request.maxActivities === 10
+      && job.event.request.maxPages === 1 && job.attempt === 1
+      && job.event.checkpoint?.completedActivityIds.length === 0
+      && outcomes.length === batch.activitiesDiscovered
+      && outcomes.every((outcome) => outcome.state === "applied")
+      ? {
+          added: outcomes.filter((outcome) => outcome.state === "applied" && outcome.created).length,
+          updated: outcomes.filter((outcome) => outcome.state === "applied" && !outcome.created && outcome.changed).length,
+          unchanged: outcomes.filter((outcome) => outcome.state === "applied" && !outcome.created && !outcome.changed).length,
+        }
+      : undefined;
     await this.#dependencies.jobs.markCompleted({
       job,
+      ...(result ? { result } : {}),
       occurredAt: this.#dependencies.now().toISOString(),
     });
     return { state: "completed", jobId: job.id, diagnosticCode: null };

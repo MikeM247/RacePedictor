@@ -660,3 +660,9 @@
 @media(max-width:767px){.calendar-presentation .calendar-day-cell{min-height:112px!important}.calendar-presentation .calendar-day-cell>.calendar-day{padding:4px 2px}.calendar-presentation .calendar-activity-launcher{min-height:38px;margin:0 2px 3px;padding:2px}.calendar-presentation .calendar-activity-compact{font-size:11px}}
 .calendar-utilities { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; }
 @media(max-width:767px) { .calendar-utilities { width:100%; gap:6px; } .calendar-legend { gap:10px; font-size:13px; } }
+/* Keep the same close control used by the Sync dialog in the header. */
+.calendar-detail-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.calendar-detail-heading > div { min-width:0; }
+.calendar-detail-heading .sync-close { flex:0 0 44px; }
+.calendar-dialog-back { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--rp-cyan,#65dce6); font:inherit; cursor:pointer; }
+.calendar-dialog-activity { min-width:0; overflow-wrap:anywhere; }

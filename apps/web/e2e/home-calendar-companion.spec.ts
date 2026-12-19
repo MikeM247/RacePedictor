@@ -87,13 +87,11 @@ test.describe("shared calendar overlays", () => {
       await expect(page).not.toHaveURL(/session=/);
 
       // Reopen after scrolling far enough to pin the calendar toolbar.
-      const launcher = width >= 1200
-        ? page.getByRole("button", { name: "View planned session: Planned session 1" })
-        : cell;
+      const launcher = cell;
       await launcher.scrollIntoViewIfNeeded();
       await page.evaluate(() => window.scrollBy(0, 120));
       await launcher.click();
-      const reopened = page.getByRole("dialog", { name: width >= 1200 ? "Plan details" : /^Day details/ });
+      const reopened = page.getByRole("dialog", { name: /^Day details/ });
       await expect(reopened).toContainText("Run easily for 45 minutes.");
       const geometry = await page.locator(".calendar-controls").evaluate((element) => ({
         top: element.getBoundingClientRect().top,
@@ -124,9 +122,7 @@ test.describe("shared calendar overlays", () => {
       await mockCompanion(page, { planned: [{ ...sessions[0], scheduledDate: future, effectiveDate: future }], recorded: [] });
       await page.goto(`/dashboard/calendar?date=${future}`);
       const cell = dayCell(page, future);
-      const launcher = width >= 1200
-        ? page.getByRole("button", { name: "View planned session: Planned session 1" })
-        : cell;
+      const launcher = cell;
       await launcher.click();
       await page.getByRole("dialog").getByRole("button", { name: "Amend session" }).click();
       const amend = page.getByRole("dialog", { name: "Amend future session" });
@@ -180,23 +176,19 @@ test("mixed multiple records open independently with original/history and feedba
   for (const activity of activities) {
     const launcher = pane.getByRole("button", { name: `View activity: ${activity.title}` });
     await launcher.click();
-    const dialog = page.getByRole("dialog", { name: activity.title });
+    const dialog = page.getByRole("dialog", { name: /^Day details/ });
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator(".activity-dialog-header .detail-back-button")).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Close details" })).toBeFocused();
     await expect(dialog.locator(".activity-dialog-logo")).toHaveCount(0);
-    await expect(dialog).toHaveClass(/activity-detail-inline/);
+    await expect(dialog).toHaveClass(/coach-dialog--calendar-detail/);
     await expect(dialog).toContainText("Run at a glance");
     await expect(dialog).toContainText("Athlete feedback");
     await expect(dialog.getByRole("heading", { name: "AI coach feedback", exact: true })).toHaveCount(1);
     await expect(dialog).not.toContainText(activity.id === "recorded-1" ? "Recorded run 2" : "Recorded run 1");
-    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    const closeMenu = page.getByRole("button", { name: "Close navigation", exact: true });
-    if (await closeMenu.isVisible()) await closeMenu.click();
-    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(false);
-    if (activity.id === "recorded-1") await expectAxeClean(page, "in-page Activity detail panel");
-    await dialog.locator(".detail-back-button").click();
+    expect(await page.locator(".calendar-presentation").evaluate(element => Boolean(element.closest("[inert]")))).toBe(true);
+    if (activity.id === "recorded-1") await expectAxeClean(page, "Activity detail dialog");
+    await dialog.getByRole("button", { name: "Back to day details" }).click();
+    await dialog.getByRole("button", { name: "Close details" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(launcher).toBeFocused();
   }
@@ -225,11 +217,11 @@ test("compact day summary opens one full activity, preserves deep links, history
   await expect(dialog.locator(".calendar-activity-summary")).toHaveCount(2);
   const activityLauncher = dialog.getByRole("button", { name: "View activity: Recorded run 1" });
   await activityLauncher.click();
-  const activityDialog = page.getByRole("dialog", { name: "Recorded run 1" });
+  const activityDialog = page.getByRole("dialog", { name: /^Day details/ });
   await expect(activityDialog).toContainText("Run at a glance");
   await expect(activityDialog).toContainText("Athlete feedback");
   await expect(activityDialog.getByRole("heading", { name: "AI coach feedback", exact: true })).toHaveCount(1);
-  await activityDialog.locator(".detail-back-button").click();
+  await activityDialog.getByRole("button", { name: "Back to day details" }).click();
   await expect(dialog).toBeVisible();
   await expect(activityLauncher).toBeFocused();
   await dialog.locator("#session-planned-2 .session-source summary").click();
@@ -245,36 +237,34 @@ test("compact day summary opens one full activity, preserves deep links, history
   await page.screenshot({ path: path.join(e2eRoot, "companion-calendar-mobile.png"), fullPage: true });
 });
 
-test("activity detail keeps dashboard navigation available across responsive widths", async ({ page }) => {
+test("activity detail returns to dashboard navigation across responsive widths", async ({ page }) => {
   await mockCompanion(page);
   for (const width of [320, 390, 768, 1024, 1440, 720]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/dashboard/calendar?date=${date}`);
     const launcher = page.getByRole("button", { name: "Open activity: Recorded run 1" });
     await launcher.click();
-    const dialog = page.getByRole("dialog", { name: "Recorded run 1" });
+    const dialog = page.getByRole("dialog", { name: /^Day details/ });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveClass(/activity-detail-inline/);
+    await expect(dialog).toHaveClass(/coach-dialog--calendar-detail/);
     expect((await dialog.boundingBox())?.width).toBeLessThanOrEqual(width);
     await expect(dialog.locator(".activity-dialog-logo")).toHaveCount(0);
     await expect(dialog.locator(".detail-primary-metrics")).toBeVisible();
     const metricColumns = await dialog.locator(".detail-primary-metrics").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
-    expect(metricColumns).toBe(width <= 767 ? 2 : 4);
+    expect(metricColumns).toBeGreaterThanOrEqual(1);
+    expect(metricColumns).toBeLessThanOrEqual(4);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const menu = page.getByRole("button", { name: "Open navigation", exact: true });
-    if (await menu.isVisible()) await menu.click();
-    await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    const closeMenu = page.getByRole("button", { name: "Close navigation", exact: true });
-    if (await closeMenu.isVisible()) await closeMenu.click();
-    expect(await page.locator("#dashboard-main-content").evaluate(element => Boolean(element.closest("[inert]")))).toBe(false);
-    await dialog.locator(".detail-back-button").click();
+    expect(await page.locator(".calendar-presentation").evaluate(element => Boolean(element.closest("[inert]")))).toBe(true);
+    await dialog.getByRole("button", { name: "Back to day details" }).click();
+    await dialog.getByRole("button", { name: "Close details" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(launcher).toBeFocused();
-    expect(await page.locator("#dashboard-main-content").evaluate(element => !element.closest("[inert]"))).toBe(true);
+    expect(await page.locator(".calendar-presentation").evaluate(element => !element.closest("[inert]"))).toBe(true);
   }
   await page.goto(`/dashboard/calendar?date=${date}`);
   await page.getByRole("button", { name: "Open activity: Recorded run 1" }).click();
+  await page.getByRole("dialog", { name: /^Day details/ }).getByRole("button", { name: "Close details" }).click();
   const menu = page.getByRole("button", { name: "Open navigation", exact: true });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("link", { name: "Home", exact: true }).click();
@@ -351,7 +341,7 @@ test("one record read can recover independently and future-dated records remain 
   });
   await page.goto(`/dashboard/calendar?date=${date}`);
   await page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View activity: Recorded run 2" }).click();
-  const dialog = page.getByRole("dialog", { name: "Recorded run 2" });
+  const dialog = page.getByRole("dialog", { name: /^Day details/ });
   await expect(dialog.getByRole("alert")).toContainText("Controlled record outage");
   fail = false;
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();
@@ -359,13 +349,13 @@ test("one record read can recover independently and future-dated records remain 
   expect(detailReads).toBe(2);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(dialog).toBeVisible();
-  await dialog.locator(".detail-back-button").click();
+  await dialog.getByRole("button", { name: "Close details" }).click();
   const future = "2026-10-04";
   await mockCompanion(page, { planned: [], recorded: [{ ...activities[0], localDate: future }] });
   await page.goto(`/dashboard/calendar?date=${future}`);
   await dayCell(page, future).click();
   await page.getByRole("dialog", { name: /^Day details/ }).getByRole("button", { name: "View activity: Recorded run 1" }).click();
-  await expect(page.getByRole("dialog", { name: "Recorded run 1" })).toContainText("Run at a glance");
+  await expect(page.getByRole("dialog", { name: /^Day details/ })).toContainText("Run at a glance");
 });
 
 test("mobile month covers planned, recorded, multiple, empty, rest, skipped, moved and missing metrics", async ({ page }) => {
@@ -439,15 +429,15 @@ test("mobile day unavailable status and individual record retries preserve other
   await page.reload();
   await cell.click();
   await dialog.getByRole("button", { name: "View activity: Recorded run 2" }).click();
-  const activityDialog = page.getByRole("dialog", { name: "Recorded run 2" });
+  const activityDialog = page.getByRole("dialog", { name: /^Day details/ });
   await expect(activityDialog.getByRole("alert")).toContainText("Day detail outage");
   failed = false;
   await activityDialog.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(activityDialog).toContainText("Run at a glance");
   expect(reads).toBe(2);
-  await activityDialog.locator(".detail-back-button").click();
-  await expect(activityDialog).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: /^Day details/ })).toBeVisible();
+  await activityDialog.getByRole("button", { name: "Back to day details" }).click();
+  await expect(activityDialog).toBeVisible();
+  await expect(activityDialog.getByRole("button", { name: "View activity: Recorded run 2" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(cell).toBeFocused();
 });

@@ -761,6 +761,7 @@ test("Calendar activity launcher opens directly and returns to the selected-day 
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({ data: {
+      from: new URL(route.request().url()).searchParams.get("from"), to: new URL(route.request().url()).searchParams.get("to"), timezone: "Africa/Johannesburg",
       sessions: [{
         id: "active-plan-run", kind: "run", scheduledDate: date, prescribedDate: date, effectiveDate: date,
         originalDate: date, title: "Easy 10 km", purpose: "Maintain aerobic volume.", prescription: "Run 10 km at an easy effort.",
@@ -796,14 +797,15 @@ test("Calendar activity launcher opens directly and returns to the selected-day 
   await expect(emptyRecordedDay).not.toContainText("PLANNED");
   await expect(emptyRecordedDay).not.toContainText("RECORDED");
   await page.getByRole("button", { name: /Select 13 Aug 2026/ }).click();
-  await page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View activity: Morning Run" }).click();
-  const detail = page.getByRole("dialog", { name: "Morning Run" });
+  const detail = page.getByRole("dialog", { name: /^Day details/ });
+  await detail.getByRole("button", { name: "View activity: Morning Run" }).click();
   await expect(detail.getByRole("heading", { name: "Morning Run" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await expect(detail.getByRole("heading", { name: "Run at a glance" })).toBeVisible();
   await expect(detail).toContainText("10.00 km");
   await expect(detail).not.toContainText("historical plan");
-  await detail.getByRole("button", { name: "← Back to Calendar" }).click();
+  await detail.getByRole("button", { name: "Back to day details" }).click();
+  await detail.getByRole("button", { name: "Close details" }).click();
   const selectedDay = page.getByRole("complementary", { name: "Selected day" });
   await expect(selectedDay).toContainText("Easy 10 km");
   await expect(selectedDay).toContainText("Morning Run");

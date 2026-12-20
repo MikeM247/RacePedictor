@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { StravaBackfillJobSummary } from "../../../../packages/core/src/ports/strava-ingestion-worker.ts";
 import { NativeModal } from "../coaching/native-modal";
 import "./sync-latest.css";
@@ -12,9 +12,6 @@ export function syncIsActive(job: Job | null) {
   return job?.status === "queued" || job?.status === "processing";
 }
 
-// Shared by dashboard entry points in this browser document. The durable job is
-// still the authority; this only serializes the gap before the POST returns.
-let pending: Promise<Job | null> | null = null;
 async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetch(base + path, {
@@ -23,13 +20,88 @@ async function request<T>(path: string, init?: RequestInit, signal?: AbortSignal
   if (!response.ok) throw new Error("Strava request unavailable");
   return (await response.json()).data as T;
 }
-function start() {
-  if (pending) return pending;
-  pending = request<{ job: Job | null }>("/sync-latest", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-  }).then(({ job }) => job).finally(() => { pending = null; });
-  return pending;
+type SyncState = {
+  job: Job | null;
+  check: (signal: AbortSignal) => Promise<void>;
+  start: () => Promise<void>;
+  pollFailed: boolean;
+};
+const SyncContext = createContext<SyncState | null>(null);
+
+// The job outlives its dialog and page. Keep one POST and one poller per dashboard.
+export function SyncProvider({ children }: { children: ReactNode }) {
+  const [job, setJob] = useState<Job | null>(null);
+  const [pollFailed, setPollFailed] = useState(false);
+  const pending = useRef<Promise<void> | null>(null);
+  const latest = useRef<Job | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  const accept = useCallback((next: Job | null) => {
+    if (!mounted.current || (!next && syncIsActive(latest.current))) return;
+    const completed = next?.status === "completed" &&
+      (latest.current?.status !== "completed" || latest.current.jobId !== next.jobId);
+    latest.current = next;
+    setJob(next);
+    setPollFailed(false);
+    if (completed) window.dispatchEvent(new Event("activity-sync-complete"));
+  }, []);
+
+  const check = useCallback(async (signal: AbortSignal) => {
+    if (pending.current) await pending.current.catch(() => {});
+    if (signal.aborted) return;
+    const id = ++generation.current;
+    const { job } = await request<{ job: Job | null }>("/sync-latest", undefined, signal);
+    if (!signal.aborted && id === generation.current) accept(job);
+  }, [accept]);
+
+  const start = useCallback(() => {
+    if (pending.current) return pending.current;
+    generation.current++;
+    pending.current = request<{ job: Job | null }>("/sync-latest", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    }).then(({ job }) => accept(job)).finally(() => { pending.current = null; });
+    return pending.current;
+  }, [accept]);
+
+  const activeId = syncIsActive(job) ? job?.jobId : null;
+  useEffect(() => {
+    if (!activeId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    let reading = false;
+    const tick = async () => {
+      clearTimeout(timer);
+      if (reading || document.visibilityState !== "visible" || controller.signal.aborted) return;
+      reading = true;
+      try {
+        await check(controller.signal);
+      } catch {
+        if (!controller.signal.aborted) setPollFailed(true);
+      } finally {
+        reading = false;
+        if (!controller.signal.aborted && syncIsActive(latest.current)) {
+          timer = setTimeout(tick, ++attempts < 12 ? 2500 : 30_000);
+        }
+      }
+    };
+    timer = setTimeout(tick, 2500);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [activeId, check]);
+
+  return <SyncContext.Provider value={{ job, start, check, pollFailed }}>{children}</SyncContext.Provider>;
 }
+
 function line(entry: Job) {
   if (entry.status === "processing") return "Processing Strava activities…";
   if (entry.status === "queued" && Date.parse(entry.availableAt) > Date.now()) {
@@ -47,45 +119,36 @@ function line(entry: Job) {
   }
   return "Sync stopped before finishing. Check Training before trying again.";
 }
-export function SyncLatest({ onRefreshTraining }: { onRefreshTraining: () => void }) {
+export function SyncLatest({ onRefreshTraining }: { onRefreshTraining?: () => void }) {
   const [open, setOpen] = useState(false);
-  const [job, setJob] = useState<Job | null>(null);
+  const monitor = useContext(SyncContext);
+  if (!monitor) throw new Error("Missing dashboard sync provider");
+  const { job, check, start, pollFailed } = monitor;
   const [connection, setConnection] = useState<Connection>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<{ jobId: string; lines: string[] }>();
   const trigger = useRef<HTMLButtonElement>(null);
-  const refreshed = useRef<string | null>(null);
   const current = useRef<AbortController | null>(null);
   const refresh = useRef(onRefreshTraining);
   refresh.current = onRefreshTraining;
   const titleId = useId();
 
   useEffect(() => () => current.current?.abort(), []);
-  function accept(next: Job | null) {
-    setJob(next);
+  useEffect(() => {
+    const complete = () => refresh.current?.();
+    window.addEventListener("activity-sync-complete", complete);
+    return () => window.removeEventListener("activity-sync-complete", complete);
+  }, []);
+  useEffect(() => {
+    if (!open || connection !== "ready") return;
+    const next = job;
     if (!next) { setHistory(undefined); return; }
     const message = line(next);
     setHistory((prior) => prior?.jobId === next.jobId
       ? { jobId: next.jobId, lines: prior.lines.at(-1) === message ? prior.lines : [...prior.lines.slice(-3), message] }
       : { jobId: next.jobId, lines: [message] });
-    if (next.status === "completed" && refreshed.current !== next.jobId) {
-      refreshed.current = next.jobId;
-      refresh.current();
-    }
-  }
-  async function check(controller: AbortController) {
-    const { signal } = controller;
-    try {
-      setError("");
-      if (pending) await pending.catch(() => null);
-      if (signal.aborted) return;
-      const { job: next } = await request<{ job: Job | null }>("/sync-latest", undefined, signal);
-      if (!signal.aborted) { accept(next); setConnection("ready"); }
-    } catch {
-      if (!signal.aborted) { setConnection("unknown"); setError("Could not confirm sync status. Check status to retry."); }
-    }
-  }
+  }, [job, open, connection]);
   async function connect(controller: AbortController) {
     const { signal } = controller;
     setConnection("checking"); setError("");
@@ -93,7 +156,8 @@ export function SyncLatest({ onRefreshTraining }: { onRefreshTraining: () => voi
       const data = await request<{ connection?: { displayStatus: string } }>("/status", undefined, signal);
       if (signal.aborted) return;
       if (data.connection?.displayStatus !== "connected") { setConnection("disconnected"); return; }
-      await check(controller);
+      await check(signal);
+      if (!signal.aborted) setConnection("ready");
     } catch {
       if (!signal.aborted) { setConnection("unknown"); setError("Could not check the Strava connection. Check status to retry."); }
     }
@@ -102,17 +166,16 @@ export function SyncLatest({ onRefreshTraining }: { onRefreshTraining: () => voi
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
-    setOpen(true); setBusy(false); setJob(null); setHistory(undefined);
+    setOpen(true); setBusy(false); setHistory(undefined);
     void connect(controller);
   }
   function close() { current.current?.abort(); current.current = null; setOpen(false); }
   async function sync() {
     const controller = current.current;
-    if (!controller || connection !== "ready" || busy || syncIsActive(job) || pending) return;
+    if (!controller || connection !== "ready" || busy || syncIsActive(job)) return;
     setBusy(true); setError("");
     try {
-      const next = await start();
-      if (!controller.signal.aborted) accept(next);
+      await start();
     } catch {
       if (!controller.signal.aborted) {
         setConnection("unknown");
@@ -124,32 +187,6 @@ export function SyncLatest({ onRefreshTraining }: { onRefreshTraining: () => voi
   }
 
   const working = busy || syncIsActive(job);
-  const polling = open && connection === "ready" && !busy && syncIsActive(job);
-  useEffect(() => {
-    const controller = current.current;
-    if (!polling || !controller) return;
-    let remaining = 12;
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    const tick = async () => {
-      if (stopped || controller.signal.aborted) return;
-      try {
-        const { job: next } = await request<{ job: Job | null }>("/sync-latest", undefined, controller.signal);
-        if (stopped || controller.signal.aborted) return;
-        if (!next) return; // Do not unlock on an unexpectedly missing active job.
-        accept(next);
-        if (syncIsActive(next) && --remaining > 0) timer = setTimeout(tick, 2500);
-      } catch {
-        if (!stopped && !controller.signal.aborted) {
-          setConnection("unknown");
-          setError("Could not confirm sync status. Check status to retry.");
-        }
-      }
-    };
-    timer = setTimeout(tick, 2500);
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [polling, job?.jobId]);
-
   function manual() {
     current.current?.abort();
     const controller = new AbortController();
@@ -162,6 +199,7 @@ export function SyncLatest({ onRefreshTraining }: { onRefreshTraining: () => voi
   const messages = error ? [error] : busy ? ["Requesting sync…"] : connection === "checking"
     ? ["Checking Strava connection…"]
     : connection === "disconnected" ? ["Strava is not connected."]
+    : pollFailed ? ["Could not confirm sync status. Check status to retry."]
     : history?.lines ?? ["Ready to sync."];
   return <>
     <button ref={trigger} className="sync-trigger" type="button" onClick={show}><span aria-hidden="true">↻</span><span>Sync</span></button>

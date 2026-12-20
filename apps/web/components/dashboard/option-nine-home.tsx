@@ -18,9 +18,8 @@ import {
 } from "../../../../packages/core/src/services/home-milestones.ts";
 import { entryImage } from "../../../../packages/core/src/services/milestone-images.ts";
 import type { ImageState } from "../../../../packages/core/src/contracts/milestone-images.ts";
-import { useMilestoneTimeline } from "../../lib/use-milestone-timeline.ts";
-import { useMilestoneImages } from "../../lib/use-milestone-images.ts";
-import { useHomeTraining } from "../../lib/use-home-training.ts";
+import { useRouter } from "next/navigation";
+import { useHomeData, useHomeResource } from "./home-data";
 import {
   localDateInTimezone,
   formatCoachingDate,
@@ -59,15 +58,20 @@ function Icon({ name }: { name: keyof typeof paths }) {
     </svg>
   );
 }
+// This component passes a fixed set of formats, all for already resolved calendar dates.
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 function dateLabel(
   date: string,
   timezone: string,
   options: Intl.DateTimeFormatOptions,
 ) {
-  const formatted = new Intl.DateTimeFormat("en-ZA", {
-    ...options,
-    timeZone: "UTC",
-  }).format(new Date(`${date}T12:00:00Z`));
+  const key = JSON.stringify(options);
+  let formatter = dateFormats.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-ZA", { ...options, timeZone: "UTC" });
+    dateFormats.set(key, formatter);
+  }
+  const formatted = formatter.format(new Date(`${date}T12:00:00Z`));
   return options.day === "numeric"
     ? formatted.replace(/^0(\d\s)/, "$1")
     : formatted;
@@ -294,16 +298,16 @@ function MilestoneStops({
 }
 export function OptionNineHome({
   now,
-  refreshKey,
   onRefresh,
 }: {
   now: Date;
-  refreshKey: number;
   onRefresh?: () => void;
 }) {
-  const timeline = useMilestoneTimeline(false, refreshKey),
-    images = useMilestoneImages(true, refreshKey),
-    training = useHomeTraining(refreshKey);
+  const cache = useHomeData();
+  const timeline = useHomeResource(cache.timeline);
+  const images = useHomeResource(cache.images);
+  const training = useHomeResource(cache.training);
+  const hero = useHomeResource(cache.appearance).data ?? "/road-to-comrades-v2.webp";
   const { coachAvailable } = useDashboardFeatures();
   const [reviewQueue, setReviewQueue] = useState<any[]>([]), [selectedReviewId, setSelectedReviewId] = useState<string | null>(null), [reviewBusy, setReviewBusy] = useState(false);
   const reviewReturnFocus = useRef<HTMLHeadingElement | null>(null);
@@ -325,7 +329,7 @@ export function OptionNineHome({
   const reviewDifference = activeReview?.assessment?.timeDifferenceSeconds;
   const timezone =
     timeline.data?.context?.plan?.timezone ??
-    training.data?.timezone ??
+    training.data?.summary.timezone ??
     "Africa/Johannesburg";
   const today = localDateInTimezone(timezone, now),
     date = dateLabel(today, timezone, {
@@ -344,7 +348,9 @@ export function OptionNineHome({
       if(document.visibilityState!=="visible" || !timeline.data || document.querySelector("dialog[open]"))return;
       const focused=document.activeElement;
       if(focused instanceof HTMLElement && focused!==document.body && focused!==document.documentElement && focused.matches("a,button,input,textarea,select,[role=button],[contenteditable=true],[tabindex]:not([tabindex='-1'])"))return;
-      try { const response=await fetch("/api/v1/coaching/milestones/reviews",{cache:"no-store"}); if(!response.ok)return; const data=(await response.json()).data; if(!active)return; setReviewQueue((current)=>current.length?current:data.candidates); }
+      if (!active || Date.now() < cache.nextReview) return;
+      cache.nextReview = Date.now() + 30_000;
+      try { const response=await fetch("/api/v1/coaching/milestones/reviews",{cache:"no-store"}); if(!response.ok)return; const data=(await response.json()).data; if (data.candidates?.length) cache.nextReview = 0; if(!active)return; setReviewQueue((current)=>current.length?current:data.candidates); }
       catch { /* keep Home usable when review checks are unavailable */ }
     };
     void check(); const refresh=()=>void check(); const timer=window.setInterval(refresh,30_000);
@@ -353,7 +359,7 @@ export function OptionNineHome({
     document.addEventListener("focusout",focusout);
     window.addEventListener("milestones-changed",refresh); window.addEventListener("race-history-changed",refresh); window.addEventListener("activities-changed",refresh); window.addEventListener("activity-sync-complete",refresh);
     return()=>{active=false;window.clearInterval(timer);window.clearTimeout(focusTimer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);document.removeEventListener("focusout",focusout);window.removeEventListener("milestones-changed",refresh);window.removeEventListener("race-history-changed",refresh);window.removeEventListener("activities-changed",refresh);window.removeEventListener("activity-sync-complete",refresh);};
-  },[timeline.data]);
+  },[timeline.data, cache]);
   async function decideReview(decision:"confirm"|"deferred"|"rejected") {
     if(!activeReview||reviewBusy||!timeline.data)return; setReviewBusy(true);
     try {
@@ -384,28 +390,8 @@ export function OptionNineHome({
   }, [timezone, today, onRefresh]);
   const [savedSelection, setSelection] = useState<MilestoneEntry | null>(null),
     [all, setAll] = useState(false),
-    [hero, setHero] = useState("/road-to-comrades-v2.webp"),
     [orbitFailed, setOrbitFailed] = useState(false);
   const selection = savedSelection ? timeline.data?.entries.find(e => e.id === savedSelection.id || e.sources.some(source => savedSelection.sources.some(old => old.kind === source.kind && old.id === source.id))) ?? null : null;
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/v1/dashboard/appearance", {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then(async (r) => {
-        if (r.ok) {
-          const x = await r.json();
-          if (
-            typeof x.data?.heroImageUrl === "string" &&
-            !controller.signal.aborted
-          )
-            setHero(x.data.heroImageUrl);
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [refreshKey]);
   useEffect(() => {
     const context = readRecoveryContext(
       new URLSearchParams(window.location.search).get("recovery"),
@@ -432,7 +418,7 @@ export function OptionNineHome({
           <h1 ref={reviewReturnFocus} tabIndex={-1}>One milestone closer.</h1>
             <p>Your next goal in focus. See how far you’ve already come.</p>
           </div>
-          <div className="home-sync-actions"><span className="small-note">{date}</span>{syncAvailable && <SyncLatest onRefreshTraining={() => training.refresh()} />}</div>
+          <div className="home-sync-actions"><span className="small-note">{date}</span>{syncAvailable && <SyncLatest />}</div>
         </header>
         <div className="spotlight-grid">
           <section
@@ -616,15 +602,15 @@ export function OptionNineHome({
           <HomeTrainingCard
             title="Last run"
             kind="last"
-            section={training.data?.lastRun}
-            error={training.errors.lastRun}
+            section={training.data?.summary.lastRun}
+            error={!!training.error || !!training.data?.errors.lastRun}
             refresh={training.refresh}
           />
           <HomeTrainingCard
             title="Next in your plan"
             kind="next"
-            section={training.data?.nextSession}
-            error={training.errors.nextSession}
+            section={training.data?.summary.nextSession}
+            error={!!training.error || !!training.data?.errors.nextSession}
             refresh={training.refresh}
           />
         </section>
@@ -756,6 +742,7 @@ function HomeTrainingCard({
   error: boolean;
   refresh: () => void;
 }) {
+  const router = useRouter();
   const item = section?.status === "ready" ? section.item : null,
     fullDate = item?.date
       ? dateLabel(item.date, "UTC", {
@@ -790,7 +777,7 @@ function HomeTrainingCard({
       focusKey: `home-${kind}-action`,
     });
     event.preventDefault();
-    window.location.assign(
+    router.push(
       `${href}&recovery=${encodeURIComponent(context.id)}`,
     );
   }

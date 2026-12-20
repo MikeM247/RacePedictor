@@ -15,11 +15,21 @@ export async function proxy(request: NextRequest) {
     }
     return NextResponse.next();
   }
-  const denial = await sensitiveBoundaryDenial(request);
+  // The layout uses this only to partition tab memory, never to authorize reads.
+  let scope = "";
+  const denial = await sensitiveBoundaryDenial(request, undefined, (context) => {
+    if (context.mode === "authenticated") {
+      scope = JSON.stringify([context.actor.userId, context.actor.activeAthleteId]);
+    }
+  });
   if (denial?.status === 401 && request.nextUrl.pathname.startsWith("/dashboard")) {
     return NextResponse.redirect(signInUrl);
   }
-  return denial ?? NextResponse.next();
+  if (denial) return denial;
+  if (!request.nextUrl.pathname.startsWith("/dashboard")) return NextResponse.next();
+  const headers = new Headers(request.headers);
+  headers.set("x-dashboard-scope", encodeURIComponent(scope));
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

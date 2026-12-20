@@ -353,7 +353,7 @@ test('next-session navigation selects the saved session and returns focus to Hom
 test("phone viewport navigation and 200 percent reflow remain usable", async ({page}, testInfo) => {
   await fixture(page);
   await page.setViewportSize({width:390,height:844});
-  const nav = page.locator(".mobile-nav");
+  const nav = page.getByRole("navigation", { name: "Mobile navigation", exact: true });
   await expect(nav).toBeVisible();
   const box = (await nav.boundingBox())!;
   expect(Math.abs(box.y + box.height - 844)).toBeLessThanOrEqual(1);

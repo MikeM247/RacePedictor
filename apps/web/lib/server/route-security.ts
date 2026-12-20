@@ -128,6 +128,7 @@ export const withSensitiveRoute = createSensitiveRouteWrapper();
 export async function sensitiveBoundaryDenial(
   request: Request,
   dependencies: RouteSecurityDependencies = defaultDependencies,
+  onAuthorized?: (security: SensitiveRouteContext) => void,
 ): Promise<Response | null> {
   const pathname = new URL(request.url).pathname;
   if (
@@ -137,7 +138,8 @@ export async function sensitiveBoundaryDenial(
   )
     return null;
   try {
-    await resolveSensitiveRouteContext(request, dependencies);
+    const context = await resolveSensitiveRouteContext(request, dependencies);
+    onAuthorized?.(context);
     return null;
   } catch (error) {
     return failure(error);

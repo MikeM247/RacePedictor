@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useHomeData } from "./home-data";
 import { OptionNineHome } from "./option-nine-home";
 import "./dashboard.css";
 import { useDashboardFeatures } from "./dashboard-feature-context";
@@ -15,11 +16,15 @@ function LegacyReadinessRedirect() {
 }
 function MilestoneDashboardShell({ initialNow }: { initialNow: string }) {
   const [now, setNow] = useState(() => new Date(initialNow));
-  const [refreshKey, setRefreshKey] = useState(0);
+  const cache = useHomeData();
   const refreshNow = useCallback(() => {
     setNow(new Date());
-    setRefreshKey((value) => value + 1);
   }, []);
+  const atMidnight = useCallback(() => {
+    refreshNow();
+    cache.training.invalidate();
+    cache.timeline.invalidate();
+  }, [cache, refreshNow]);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") {
@@ -43,8 +48,7 @@ function MilestoneDashboardShell({ initialNow }: { initialNow: string }) {
       <LegacyReadinessRedirect />
       <OptionNineHome
         now={now}
-        refreshKey={refreshKey}
-        onRefresh={refreshNow}
+        onRefresh={atMidnight}
       />
     </div>
   );

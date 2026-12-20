@@ -72,6 +72,7 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
       <Link
         key={link.page}
         href={link.href}
+        prefetch={link.page === "home" || link.page === "calendar" ? true : null}
         className={link.page === "settings" && !drawer ? "shared-settings-control" : undefined}
         aria-label={link.page === "settings" && !drawer ? "Settings" : undefined}
         title={link.page === "settings" && !drawer ? "Settings" : undefined}
@@ -106,9 +107,9 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
             {environmentBadge}
           </div>
           {mobileActions}
-          <Link className="dashboard-mobile-home" href="/dashboard" aria-label="Race Predictor Home">Home</Link>
+          <Link className="dashboard-mobile-home" href="/dashboard" prefetch aria-label="Race Predictor Home">Home</Link>
         </div>
-        <Link className="dashboard-brand" href="/dashboard" aria-label="Race Predictor Home">
+        <Link className="dashboard-brand" href="/dashboard" prefetch aria-label="Race Predictor Home">
           Race Predictor
           {environmentBadge}
         </Link>

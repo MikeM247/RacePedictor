@@ -29,13 +29,13 @@ function HomeDate({ timezone, now }: { timezone: string; now: Date }) {
     </>
   );
 }
-function HomeHeroHeader({ timezone, now, onRefresh, syncAvailable }: { timezone: string; now: Date; onRefresh: () => void; syncAvailable?: boolean }) {
+function HomeHeroHeader({ timezone, now, syncAvailable }: { timezone: string; now: Date; syncAvailable?: boolean }) {
   return (
     <header className="road-hero-header">
       <div className="road-hero-greeting">
         <HomeDate timezone={timezone} now={now} />
       </div>
-      {syncAvailable && <SyncLatest onRefreshTraining={onRefresh} />}
+      {syncAvailable && <SyncLatest />}
     </header>
   );
 }
@@ -50,14 +50,12 @@ function LegacyReadinessRedirect() {
 export function LegacyDashboardShell({ initialNow }: { initialNow: string }) {
   const { syncAvailable } = useDashboardFeatures();
   const [now, setNow] = useState(() => new Date(initialNow));
-  const [refreshKey, setRefreshKey] = useState(0);
   const [planTimezone, setPlanTimezone] = useState<string | null>(null);
   const timezone = planTimezone ?? "Africa/Johannesburg";
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") {
         setNow(new Date());
-        setRefreshKey((value) => value + 1);
       }
     };
     setNow(new Date());
@@ -97,8 +95,7 @@ export function LegacyDashboardShell({ initialNow }: { initialNow: string }) {
               <HomeGoalContext
                 now={now}
                 onTimezone={setPlanTimezone}
-                refreshKey={refreshKey}
-                heroHeader={<HomeHeroHeader timezone={timezone} now={now} syncAvailable={syncAvailable} onRefresh={() => setRefreshKey((value) => value + 1)} />}
+                heroHeader={<HomeHeroHeader timezone={timezone} now={now} syncAvailable={syncAvailable} />}
               />
             </div>
           </section>

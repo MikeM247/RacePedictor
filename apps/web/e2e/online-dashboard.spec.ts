@@ -446,25 +446,25 @@ test("online Calendar saves a reasoned amendment to a future owner session", asy
         changes: { prescription: "Run easily for 30 minutes on the treadmill." },
       });
       const amendment = {
-        id: "amendment-online", operation: "amend", reason: body.reason,
+        id: "amendment-online", actor: "synthetic", planId: plan.id, sessionId: original.id, expectedRevision: 1,
+        before: { prescription: original.prescription }, after: { prescription: body.changes.prescription }, operation: "amend", reason: body.reason,
         changedAt: new Date().toISOString(), changedFields: ["prescription"], resultingRevision: 2,
       };
       session = { ...session, prescription: body.changes.prescription, revision: 2, amendments: [amendment] };
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { session, operation: "amend" } }) });
       return;
     }
-    await route.fulfill({
-      status: 200, contentType: "application/json",
-      body: JSON.stringify({ data: { from: today, to: planEnd, sessions: [session] } }),
-    });
+    const params = new URL(route.request().url()).searchParams;
+    await route.fulfill({ json: { data: {
+      from: params.get("from"), to: params.get("to"), sessions: [session],
+      planReadStatus: "active", scheduleReadStatus: "effective", timezone: "Africa/Johannesburg",
+    } } });
   });
 
   await page.goto(`/dashboard/calendar?date=${futureDate}`);
   const futureDay = page.locator(".calendar-day").filter({ hasText: "Cloud future run" });
   await futureDay.click();
-  const futureSession = page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View planned session: Cloud future run" });
-  await futureSession.click();
-  const details = page.getByRole("dialog", { name: "Plan details" });
+  const details = page.getByRole("dialog", { name: /^Day details/ });
   let card = details.locator("#session-run-future");
   await card.getByRole("button", { name: "Amend session" }).click();
   const dialog = page.getByRole("dialog", { name: "Amend future session" });
@@ -475,8 +475,8 @@ test("online Calendar saves a reasoned amendment to a future owner session", asy
   await dialog.getByRole("button", { name: "Save reasoned amendment" }).click();
 
   await expect(page.getByRole("status").filter({ hasText: "approved source and your reason are preserved" })).toBeVisible();
-  await futureSession.click();
-  card = page.getByRole("dialog", { name: "Plan details" }).locator("#session-run-future");
+  await futureDay.click();
+  card = details.locator("#session-run-future");
   await expect(card).toContainText("Current prescription: Run easily for 30 minutes on the treadmill.");
   await card.getByText("Change history (1)").click();
   await expect(card).toContainText("Work travel requires a shorter treadmill session.");
@@ -534,22 +534,25 @@ test("online Calendar records a past session as skipped without changing its app
         operation: "skip", expectedRevision: 2, reason: "Skipped by athlete.",
       });
       const amendment = {
-        id: "past-skip", operation: "skip", reason: "Skipped by athlete.",
+        id: "past-skip", actor: "synthetic", planId: plan.id, sessionId: original.id, expectedRevision: 2,
+        before: { status: "upcoming" }, after: { status: "skipped" }, operation: "skip", reason: "Skipped by athlete.",
         changedAt: new Date().toISOString(), changedFields: ["status"], resultingRevision: 3,
       };
       session = { ...session, status: "skipped", revision: 3, amendments: [amendment] };
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { session, operation: "skip" } }) });
       return;
     }
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { sessions: [session] } }) });
+    const params = new URL(route.request().url()).searchParams;
+    await route.fulfill({ json: { data: {
+      from: params.get("from"), to: params.get("to"), sessions: [session],
+      planReadStatus: "active", scheduleReadStatus: "effective", timezone: "Africa/Johannesburg",
+    } } });
   });
 
   await page.goto(`/dashboard/calendar?date=${pastDate}`);
   const pastDay = page.locator(".calendar-day").filter({ hasText: "Thursday hilly run" });
   await pastDay.click();
-  const pastSession = page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View planned session: Thursday hilly run" });
-  await pastSession.click();
-  const details = page.getByRole("dialog", { name: "Plan details" });
+  const details = page.getByRole("dialog", { name: /^Day details/ });
   let card = details.locator("#session-run-past");
   await expect(card.getByText("Past sessions can only be recorded as skipped.")).toBeVisible();
   await expect(card.getByRole("button", { name: "Amend session" })).toHaveCount(0);
@@ -559,8 +562,8 @@ test("online Calendar records a past session as skipped without changing its app
   await dialog.getByRole("button", { name: "Confirm change" }).click();
 
   await expect(page.getByRole("status").filter({ hasText: "approved source remains unchanged" })).toBeVisible();
-  await pastSession.click();
-  card = page.getByRole("dialog", { name: "Plan details" }).locator("#session-run-past");
+  await pastDay.click();
+  card = details.locator("#session-run-past");
   await expect(card).toContainText("run · skipped");
   await expect(card.getByText("Approved source prescription")).toBeVisible();
   await card.getByText("Change history (1)").click();

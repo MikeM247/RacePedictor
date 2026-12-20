@@ -158,7 +158,7 @@ function CoachReturnBanner() {
     if (context?.kind === "coach" || context?.kind === "home") setRecovery(context);
   }, []);
   if (!recovery) return null;
-  return <div className="coach-return-banner"><span>{recovery.kind === "home" ? "You opened this from Home." : "You opened this from your Coach conversation."}</span><Link className="button button-secondary" href={recoveryReturnHref(recovery, recovery.kind === "home" ? "/dashboard" : "/dashboard/coach")}>{recovery.kind === "home" ? "Return to Home" : "Return to Coach"}</Link></div>;
+  return <div className="coach-return-banner"><span>{recovery.kind === "home" ? "You opened this from Home." : "You opened this from your Coach conversation."}</span><Link className="button button-secondary" prefetch={recovery.kind === "home" ? true : null} href={recoveryReturnHref(recovery, recovery.kind === "home" ? "/dashboard" : "/dashboard/coach")}>{recovery.kind === "home" ? "Return to Home" : "Return to Coach"}</Link></div>;
 }
 
 async function planApiRequest<T extends JsonRecord>(url: string, schema: { safeParse(value: unknown): { success: true; data: { data: T } } | { success: false } }, init?: RequestInit): Promise<T> {
@@ -248,6 +248,7 @@ export function DataQualityPage() {
     setFileState("loading"); setFileMessage("Validating and importing the selected file…");
     try {
       const imported = await uploadActivityFile(file);
+      window.dispatchEvent(new Event("activities-changed"));
       setFileResult(imported); setReplacingFile(false); setFileState("success");
       setFileMessage(imported.reused ? "Existing import outcome retained. No duplicate activities were added by this request." : "The server recorded this import outcome. Your approved plan was not changed.");
     } catch (error) {
@@ -586,6 +587,7 @@ export function PlanPage({ onlineMode = false }: { onlineMode?: boolean }) {
         setConfirmation({ snapshot, acknowledgement: current.acknowledgement, phase: "success", message: snapshot.kind === "approve" ? "Plan activated after explicit approval. Home and Calendar now use this immutable version." : "Draft rejected. The active plan was not changed." });
       }
       confirmationSubmitGuard.current = false;
+      if (snapshot.kind === "activate" || snapshot.kind === "approve") window.dispatchEvent(new Event("plan-changed"));
       void refreshHistoryAfterConfirmedWrite();
     } catch (error) {
       confirmationSubmitGuard.current = false;
@@ -616,6 +618,7 @@ export function PlanPage({ onlineMode = false }: { onlineMode?: boolean }) {
     setActivePlan(refreshedActive); setPlanHistory(reads[1].value.plans.map(asRecord)); setPlanLoadState("success"); setHistoryState("success");
     if ((snapshot.kind === "activate" || snapshot.kind === "approve") && refreshedActive?.id === snapshot.targetId) {
       if (snapshot.kind === "approve") setProposal(null);
+      window.dispatchEvent(new Event("plan-changed"));
       setConfirmation({ snapshot, acknowledgement: false, phase: "success", message: `${snapshot.kind === "activate" ? snapshot.targetLabel : "The reviewed plan"} is currently active. This observed state is not attributed to the earlier request.` }); return;
     }
     if (snapshot.kind !== "activate") {
@@ -1324,6 +1327,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
           ...(pending.operation === "reschedule" ? { date: pending.date } : {}),
         }),
       });
+      window.dispatchEvent(new Event("plan-changed"));
       setPending(null); setActionState("success"); setActionMessage("Change saved with its reason. The approved source remains unchanged.");
       await loadCalendar();
     } catch (error) {
@@ -1351,6 +1355,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ operation: "amend", expectedRevision: current.revision, reason, changes }),
       });
+      window.dispatchEvent(new Event("plan-changed"));
       setAmendDraft(null); setActionState("success");
       setActionMessage("Session amended. The approved source and your reason are preserved for later coaching review.");
       await loadCalendar();

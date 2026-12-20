@@ -10,7 +10,7 @@ process.env.MILESTONE_HOME_TEST_DB ??= path.join(
 );
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "milestone-home.spec.ts",
+  testMatch: ["milestone-home.spec.ts", "home-cache.spec.ts"],
   globalSetup: "./e2e/milestone-home-setup.ts",
   workers: 1,
   timeout: 90000,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import type { ActivitiesListResponse, ActivityDetail, ActivitySummary } from "../../../../packages/core/src/contracts";
 import { formatActivityDate, formatDistance, formatDuration, formatNumber, formatPace, sportLabel } from "../../lib/activity-formatters";
@@ -58,6 +59,7 @@ function errorMessage(error: unknown, subject: "list" | "detail") {
 function activeFilterLabels(filters: Filters) { return [filters.search.trim() ? `matching “${filters.search.trim()}”` : null, filters.sport ? `type ${filters.sport.replaceAll("_", " ")}` : null, filters.from ? `from ${filters.from}` : null, filters.to ? `to ${filters.to}` : null].filter((value): value is string => Boolean(value)); }
 
 export function ActivitiesShell({ initialData, initialError, onlineMode = false }: ActivitiesShellProps) {
+  const router = useRouter();
   const [draftFilters, setDraftFilters] = useState<Filters>(initialFilters);
   const [activeFilters, setActiveFilters] = useState<Filters>(initialFilters);
   const [displayedFilters, setDisplayedFilters] = useState<Filters>(initialFilters);
@@ -152,7 +154,7 @@ export function ActivitiesShell({ initialData, initialError, onlineMode = false 
       // Opening a disclosure saves this detail's presentation state in history.
       // That must not turn a Home or Calendar deep link into a Training-list return.
       if (returnTo !== "/dashboard/activities" || context?.kind === "home") {
-        window.location.assign(explicitParent()); return;
+        router.push(explicitParent()); return;
       }
       const state = window.history.state as TrainingHistoryState | null;
       if (state?.racePredictorTraining && state.detailOpen) { window.history.back(); return; }
@@ -178,6 +180,7 @@ export function ActivitiesShell({ initialData, initialError, onlineMode = false 
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search); const context = readRecoveryContext(params.get("recovery")); setRecovery(context);
+    if (context?.kind === "home") router.prefetch(recoveryReturnHref(context, "/dashboard"));
     const history = window.history.state as TrainingHistoryState | null; const activityId = params.get("activityId") ?? context?.activityId ?? null;
     const restoreFilters = context?.kind === "training" ? safeFilters(context.filters) : safeFilters(history?.filters);
     const state: TrainingHistoryState = { ...history, filters: restoreFilters, draftFilters: context?.kind === "training" ? safeFilters(context.draftFilters ?? context.filters) : safeFilters(history?.draftFilters ?? restoreFilters), loadedCursors: context?.kind === "training" ? context.loadedCursors : history?.loadedCursors, filtersOpen: context?.kind === "training" ? context.disclosure === "filters" : history?.filtersOpen, focusKey: context?.focusKey ?? history?.focusKey, scrollY: context?.scrollY ?? history?.scrollY, disclosure: context?.optionalDisclosures ? safeDisclosures(context.optionalDisclosures) : history?.disclosure };

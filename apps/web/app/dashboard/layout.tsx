@@ -1,3 +1,6 @@
+import { headers } from "next/headers";
+import { SyncProvider } from "../../components/activities/sync-latest";
+import { HomeDataProvider } from "../../components/dashboard/home-data";
 import type { ReactNode } from "react";
 import { DashboardFeaturesProvider } from "../../components/dashboard/dashboard-feature-context";
 import { readCloudEnvironment } from "../../lib/server/cloud-environment";
@@ -7,7 +10,8 @@ import { calendarMonthSummaryEnabled } from "../../lib/server/calendar-month-sum
 import { readDeploymentEnvironment } from "../../lib/server/deployment-environment";
 import "./shared-dashboard-theme.css";
 export const dynamic = "force-dynamic";
-export default function DashboardLayout({ children }: { children: ReactNode }) {
+export default async function DashboardLayout({ children }: { children: ReactNode }) {
+  const scope = decodeURIComponent((await headers()).get("x-dashboard-scope") ?? "");
   const environment = readCloudEnvironment();
   const coachAvailable =
     shouldRenderOnlineUi(environment) && environment.features.coachUi;
@@ -19,7 +23,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       milestoneHomeEnabled={milestoneHomeEnabled()}
       calendarMonthSummaryEnabled={calendarMonthSummaryEnabled()}
     >
-      <div className={calendarMonthSummaryEnabled() ? "shared-dashboard-theme" : undefined}>{children}</div>
+      <HomeDataProvider key={scope} scope={scope} className={calendarMonthSummaryEnabled() ? "shared-dashboard-theme" : undefined}>
+        <SyncProvider>{children}</SyncProvider>
+      </HomeDataProvider>
     </DashboardFeaturesProvider>
   );
 }

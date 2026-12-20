@@ -63,13 +63,18 @@ export type CalendarSessionAmendmentView = {
 
 export type ReminderExternalStatus = "not_configured" | "prepared" | "scheduled" | "attention" | "disabled";
 
+// The midnight search formats the same zone repeatedly. Retain only the formatter.
+let localFormatter: { timezone: string; formatter: Intl.DateTimeFormat } | undefined;
 export function localDateInTimezone(timezone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
+  if (localFormatter?.timezone !== timezone) {
+    localFormatter = {
+      timezone,
+      formatter: new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+      }),
+    };
+  }
+  const parts = localFormatter.formatter.formatToParts(now);
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${value.year}-${value.month}-${value.day}`;
 }

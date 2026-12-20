@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RaceHistoryRecord } from "../../../../packages/core/src/contracts/race-history.ts";
 import type { JourneyTarget } from "../../../../packages/core/src/services/race-journey.ts";
 import type { MilestoneEntry } from "../../../../packages/core/src/contracts/milestone-timeline.ts";
-import { useMilestoneTimeline } from "../../lib/use-milestone-timeline.ts";
+import { useHomeData, useHomeResource } from "./home-data";
 import { formatCoachingDate, localDateInTimezone } from "../../lib/coaching-ui-state";
 import { formatDuration } from "../../lib/activity-formatters";
 import { useDashboardFeatures } from "./dashboard-feature-context";
@@ -45,29 +45,22 @@ function OrbitLaunch({ coachAvailable, imageAvailable, onImageError }: { coachAv
   </Link>;
 }
 
-export function HomeGoalContext({ now, onTimezone, refreshKey = 0, heroHeader }: { now: Date; onTimezone?: (timezone: string) => void; refreshKey?: number; heroHeader?: ReactNode }) {
+export function HomeGoalContext({ now, onTimezone, heroHeader }: { now: Date; onTimezone?: (timezone: string) => void; heroHeader?: ReactNode }) {
   const { coachAvailable } = useDashboardFeatures();
-  const { data: timeline, error: timelineError, refresh: refreshTimeline } = useMilestoneTimeline(false, refreshKey);
+  const cache = useHomeData();
+  const { data: timeline, error: timelineError, refresh: refreshTimeline } = useHomeResource(cache.timeline);
   const context = timeline?.context ?? null;
   const goalState = timelineError ? "error" : timeline ? "ready" : "loading";
   const historyState = goalState;
-  const [heroImage, setHeroImage] = useState(defaultHeroImage);
+  const savedHero = useHomeResource(cache.appearance).data ?? defaultHeroImage;
+  const [heroImage, setHeroImage] = useState(savedHero);
+  useEffect(() => setHeroImage(savedHero), [savedHero]);
   const [orbitImageAvailable, setOrbitImageAvailable] = useState(true);
   const sceneRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (timeline || timelineError) onTimezone?.(timeline?.context?.plan?.timezone ?? "Africa/Johannesburg");
   }, [timeline, timelineError, onTimezone]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/v1/dashboard/appearance", { cache: "no-store", signal: controller.signal }).then(async (response) => {
-      if (!response.ok) return;
-      const body = await response.json();
-      if (!controller.signal.aborted && typeof body.data?.heroImageUrl === "string") setHeroImage(body.data.heroImageUrl);
-    }).catch(() => undefined);
-    return () => controller.abort();
-  }, [refreshKey]);
 
   useEffect(() => {
     const scene = sceneRef.current;

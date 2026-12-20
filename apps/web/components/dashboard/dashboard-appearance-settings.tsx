@@ -38,6 +38,7 @@ export function DashboardAppearanceSettings() {
       const response = await fetch("/api/v1/dashboard/appearance", reset ? { method: "DELETE" } : { method: "PUT", headers: { "content-type": file!.type }, body: file });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Your background could not be saved.");
+      window.dispatchEvent(new Event("appearance-changed"));
       setSavedImage(body.data.heroImageUrl); setFile(null); if (input.current) input.current.value = "";
       setState("ready"); setMessage(reset ? "Default background restored." : "Background saved. It will appear on Home across your devices.");
     } catch (error) { setState("error"); setMessage(error instanceof Error ? error.message : "Your background could not be saved."); }

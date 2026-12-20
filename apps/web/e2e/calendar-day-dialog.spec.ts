@@ -89,7 +89,12 @@ test("desktop day dialog has a visible close and direct activity back", async ({
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   const pane = page.getByRole("complementary", { name: "Selected day" });
-  await pane.getByRole("button", { name: "View activity: Synthetic 5K" }).click();
+  if (await page.locator(".shared-dashboard-theme").count()) {
+    await expect(pane).toHaveCount(0);
+    await page.getByRole("button", { name: "Open activity: Synthetic 5K" }).click();
+  } else {
+    await pane.getByRole("button", { name: "View activity: Synthetic 5K" }).click();
+  }
   const detail = page.getByRole("dialog", { name: /^Day details/ });
   await withinViewport(detail.getByRole("button", { name: "Back to day details" }), 900);
   await detail.getByRole("button", { name: "Back to day details" }).click();

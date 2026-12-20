@@ -21,6 +21,9 @@ async function installCalendarFixtures(page: import("@playwright/test").Page) {
     new MutationObserver(() => document.querySelectorAll<HTMLElement>("nextjs-portal").forEach((node) => { node.style.display = "none"; }))
       .observe(document, { childList: true, subtree: true });
   });
+  await page.route("**/api/v1/auth/session", route => route.fulfill({ json: { data: {
+    authenticated: true, actor: { userId: "racepredictor-e2e-owner", activeAthleteId: "racepredictor-e2e-athlete" },
+  } } }));
   await page.clock.setFixedTime(new Date("2026-11-01T05:00:00.000Z"));
   const reply = (data: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ data }) });
   await page.route("**/api/v1/coaching/calendar?**", (route) => {
@@ -105,7 +108,7 @@ test("mobile Calendar shell has no legacy header offset and keeps the Home setti
       titleGap: headingBox.top - navBox.bottom,
       utilityWidth: linkBox.width,
       iconCenterOffset: Math.abs((iconBox.left + iconBox.width / 2) - (linkBox.left + linkBox.width / 2)),
-      labelClip: getComputedStyle(link.querySelector("span")!).clip,
+      visibleLabel: link.innerText.trim(),
     };
   });
 
@@ -116,10 +119,11 @@ test("mobile Calendar shell has no legacy header offset and keeps the Home setti
   expect(geometry.titleGap).toBeLessThanOrEqual(48);
   expect(geometry.utilityWidth).toBe(44);
   expect(geometry.iconCenterOffset).toBeLessThanOrEqual(1);
-  expect(geometry.labelClip).not.toBe("none");
+  expect(geometry.visibleLabel).toBe("");
+  await expect(settings).toHaveAccessibleName("Settings");
 });
 
-test("session links retain their detail target and browser return reveals today's week", async ({ page }) => {
+test("session links retain their detail target and browser return preserves the selected month", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installCalendarFixtures(page);
   await page.goto("/dashboard");
@@ -144,13 +148,13 @@ test("session links retain their detail target and browser return reveals today'
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/dashboard\/calendar/);
-  await expect(page.locator("#calendar-day-2026-11-01")).toBeVisible();
-  await expect(page.getByLabel("Choose month and year")).toHaveValue("2026-11");
-  const today = await page.locator("#calendar-day-2026-11-01").boundingBox();
-  expect(today?.y).toBeGreaterThan(0);
-  expect(today?.y).toBeLessThan(844 - 60);
-  await page.getByRole("button", { name: "Next month" }).click();
+  const selected = page.locator("#calendar-day-2026-12-01");
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Choose month and year")).toHaveValue("2026-12");
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(selected).toBeVisible();
+  await expect(page.getByLabel("Choose month and year")).toHaveValue("2026-12");
+  await page.getByRole("button", { name: "Today" }).click();
   await expect(page.getByLabel("Choose month and year")).toHaveValue("2026-11");
+  await expect(page.locator("#calendar-day-2026-11-01")).toBeInViewport();
 });

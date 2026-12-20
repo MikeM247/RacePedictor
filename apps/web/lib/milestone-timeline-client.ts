@@ -6,7 +6,7 @@ export class MilestoneTimelineWriteError extends Error {
 }
 export async function loadMilestoneTimeline(includeRemoved = false, signal?: AbortSignal, onDenied?: () => void): Promise<MilestoneTimeline> {
   const response = await fetch(`/api/v1/coaching/milestones${includeRemoved ? "?includeRemoved=true" : ""}`, { cache: "no-store", signal });
-  if (response.status === 401 || response.status === 403) onDenied?.();
+  if (!signal?.aborted && (response.status === 401 || response.status === 403)) onDenied?.();
   if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? "Milestone access is unavailable." : "Milestones could not be refreshed.");
   const view = milestoneTimelineResponseSchema.parse(await response.json()).data;
   if (!view.availability.goal || !view.availability.history) throw new Error("Milestone sources are temporarily unavailable.");

@@ -3,13 +3,14 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { imageViewSchema } from "../../../../packages/core/src/contracts/milestone-images.ts";
 import { createTrainingResource } from "../../lib/home-training-resource";
+import { CalendarCache } from "../../lib/calendar-cache";
 import { HomeResource } from "../../lib/home-cache";
 import { loadMilestoneTimeline } from "../../lib/milestone-timeline-client";
 
 function createHomeData(revoke: () => void) {
   async function read(path: string, signal: AbortSignal) {
-    const response = await fetch("/api/v1/" + path, { cache: "no-store", signal });
-    if (response.status === 401 || response.status === 403) revoke();
+    const response = await fetch("/api/v1/" + path, { cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+    if (!signal.aborted && (response.status === 401 || response.status === 403)) revoke();
     if (!response.ok) throw new Error("Refresh unavailable");
     return (await response.json()).data;
   }
@@ -22,9 +23,10 @@ function createHomeData(revoke: () => void) {
     return data.heroImageUrl as string;
   }, 300_000);
   const training = createTrainingResource((signal) => read("dashboard/training-summary", signal));
-  const resources = [timeline, images, training, appearance];
+  const calendar = new CalendarCache(read);
+  const resources = [timeline, images, training, appearance, calendar];
   return {
-    timeline, images, training, appearance,
+    timeline, images, training, appearance, calendar,
     nextReview: 0,
     ensure: () => resources.forEach((resource) => resource.ensure()),
     clear: () => resources.forEach((resource) => resource.clear()),
@@ -73,6 +75,9 @@ export function HomeDataProvider({ children, scope, className }: { children: Rea
       if (!changes.includes(name)) return;
       if (name === "appearance-changed") return cache.appearance.invalidate();
       if (name === "milestone-images-changed") return cache.images.invalidate();
+      if (name === "activity-sync-complete" || name === "activities-changed" || name === "plan-changed") {
+        cache.calendar.invalidate();
+      }
       cache.nextReview = 0;
       cache.timeline.invalidate();
       if (name === "milestones-changed" || name === "plan-changed") cache.images.invalidate();

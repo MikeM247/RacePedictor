@@ -148,10 +148,16 @@ export function calendarMonthRange(date: string, timezone = "Africa/Johannesburg
   return { from: firstWeek, to: lastWeek, month, monthLabel, weeks, dates };
 }
 
+const coachingFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function formatCoachingDate(date: string, timezone = "Africa/Johannesburg"): string {
-  return new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeZone: timezone }).format(
-    new Date(`${date}T12:00:00.000Z`),
-  );
+  let formatter = coachingFormatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeZone: timezone });
+    if (coachingFormatters.size >= 8) coachingFormatters.clear();
+    coachingFormatters.set(timezone, formatter);
+  }
+  return formatter.format(new Date(`${date}T12:00:00.000Z`));
 }
 
 export function normalizeCalendarSessions(payload: unknown): CalendarSessionView[] {

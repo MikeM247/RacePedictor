@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityDetail } from "../../../../packages/core/src/contracts/activity";
 import { readActivityDetailResponse } from "../../lib/activities-api-client";
 import { ActivityRecordContent } from "../activities/activities-shell";
 import { SyncLatest } from "../activities/sync-latest";
 import { TrainingTools } from "../dashboard/training-tools";
+import { useHomeData, useHomeResource } from "../dashboard/home-data";
+import type { CalendarSnapshot } from "../../lib/calendar-cache";
 import { DashboardNavigation } from "../dashboard/dashboard-navigation";
 import { useDashboardFeatures } from "../dashboard/dashboard-feature-context";
 import {
@@ -953,38 +955,64 @@ function formatPace(secondsPerKm: number) {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+const pickerMonth = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const noSessions: CalendarSessionView[] = [];
+const noActivities: CalendarActivityView[] = [];
+
+function parseMonth(value: unknown, range: { from: string; to: string }): CalendarSnapshot {
+  const data = calendarRouteDataSchema.parse(value);
+  if (data.from !== range.from || data.to !== range.to) throw new Error("Unexpected date range");
+  const timezone = data.timezone ?? timezoneDefault;
+  localDateInTimezone(timezone); // Reject invalid zones before replacing a usable snapshot.
+  return {
+    timezone,
+    sessions: normalizeCalendarSessions(data),
+    activities: normalizeCalendarActivities(data),
+    activitiesReadStatus: calendarActivitiesReadStatus(data),
+    planReadStatus: data.planReadStatus,
+    scheduleReadStatus: data.scheduleReadStatus,
+  };
+}
+
 export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }: { initialDate?: string; focusSessionId?: string; onlineMode?: boolean }) {
   const { calendarMonthSummaryEnabled } = useDashboardFeatures();
   const [compactCalendar, setCompactCalendar] = useState(false);
-  const [planTimezone, setPlanTimezone] = useState(timezoneDefault);
+  const { calendar } = useHomeData();
+  const [restored] = useState(() => !initialDate && !focusSessionId ? calendar.view : undefined);
+  const [anchorDate, setAnchorDate] = useState(() => initialDate ?? restored?.anchor ?? localDateInTimezone(calendar.view?.timezone ?? timezoneDefault));
+  const [selectedDate, setSelectedDate] = useState(restored?.selected ?? anchorDate);
+  const initialDateResolved = useRef(Boolean(initialDate || restored));
+  const month = anchorDate.slice(0, 7);
+  const resource = useMemo(() => calendar.month(calendarMonthRange(month + "-01"), parseMonth), [calendar, month]);
+  const { data, error, refresh } = useHomeResource(resource);
+  const { data: plan, error: planError } = useHomeResource(calendar.plan);
+  const { data: staleMessage } = useHomeResource(calendar.context);
+  const planRange = planError ? null : plan;
+  const planTimezone = data?.timezone ?? calendar.view?.timezone ?? timezoneDefault;
   const today = localDateInTimezone(planTimezone);
-  const [anchorDate, setAnchorDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDate ?? "") ? initialDate! : today);
-  const [selectedDate, setSelectedDate] = useState(anchorDate);
-  const initialDateResolved = useRef(/^\d{4}-\d{2}-\d{2}$/.test(initialDate ?? ""));
-  const [loadedRange, setLoadedRange] = useState<string | null>(null);
+  const range = useMemo(() => calendarMonthRange(month + "-01", planTimezone), [month, planTimezone]);
+  const state = data ? "success" : error ? "error" : "loading";
+  const message = !error ? "Loading the approved schedule…" : data
+    ? "Could not refresh the calendar. Showing the previous schedule."
+    : "The approved schedule is temporarily unavailable.";
   const [, setDateTick] = useState(0);
   const [activityDetailRetry, setActivityDetailRetry] = useState(0);
   const focusedRecordRef = useRef<string | null>(null);
   const entryPositioned = useRef(false);
   const entryPositioningCancelled = useRef(false);
-  const requestedPositionDate = useRef<string | null>(null);
-  const dateChangedByUser = useRef(false);
-  const [sessions, setSessions] = useState<CalendarSessionView[]>([]);
-  const [activities, setActivities] = useState<CalendarActivityView[]>([]);
-  const [activitiesReadStatus, setActivitiesReadStatus] = useState<"available" | "unavailable">("available");
-  const [planReadStatus, setPlanReadStatus] = useState<"active" | "none" | "unavailable">("unavailable");
-  const [scheduleReadStatus, setScheduleReadStatus] = useState<"effective" | "approved_fallback" | "unavailable">("unavailable");
-  const [rangeAnnouncement, setRangeAnnouncement] = useState("");
+  const requestedPositionDate = useRef<string | null>(restored?.selected ?? initialDate ?? null);
+  const sessions = data?.sessions ?? noSessions;
+  const activities = data?.activities ?? noActivities;
+  const activitiesReadStatus = data?.activitiesReadStatus ?? "unavailable";
+  const planReadStatus = data?.planReadStatus ?? "unavailable";
+  const scheduleReadStatus = data?.scheduleReadStatus ?? "unavailable";
+  const rangeAnnouncement = data ? `${range.monthLabel}, ${formatCoachingDate(range.from, planTimezone)} to ${formatCoachingDate(range.to, planTimezone)}` : "";
   const [activityDetails, setActivityDetails] = useState<Record<string, ActivityDetailState>>({});
   const activityDetailsRef = useRef(activityDetails);
   activityDetailsRef.current = activityDetails;
   const [selectedDetail, setSelectedDetail] = useState<CalendarDetail | null>(focusSessionId ? { kind: "session", id: focusSessionId, date: anchorDate } : null);
   const [selectedCalendarActivity, setSelectedCalendarActivity] = useState<string | null>(null);
-  const [state, setState] = useState<RequestState>("loading");
-  const [message, setMessage] = useState<string>();
-  const [staleMessage, setStaleMessage] = useState<string>();
   const [focusMessage, setFocusMessage] = useState<string>();
-  const [planRange, setPlanRange] = useState<{ startsOn: string; endsOn: string } | null>(null);
   const [actionState, setActionState] = useState<RequestState>("idle");
   const [actionMessage, setActionMessage] = useState<string>();
   const [amendDraft, setAmendDraft] = useState<SessionAmendDraft | null>(null);
@@ -1004,8 +1032,6 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   const activityLauncherRef = useRef<HTMLButtonElement | null>(null);
   const dayDialogScroll = useRef(0);
   const activityBackRef = useRef<HTMLButtonElement | null>(null);
-  const calendarRequestRef = useRef<AbortController | null>(null);
-  const loadedOnce = useRef(false);
   const pendingModal = useModalKeyboard<HTMLFormElement>(Boolean(pending), () => {
     if (actionState !== "loading") setPending(null);
   }, pendingLauncherRef);
@@ -1013,28 +1039,20 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     if (actionState !== "loading") setAmendDraft(null);
   }, amendmentLauncherRef);
   const detailModal = useModalKeyboard<HTMLElement>(Boolean(selectedDetail), () => { setSelectedCalendarActivity(null); setSelectedDetail(null); }, detailLauncherRef, () => document.getElementById(`calendar-day-${selectedDate}`), true);
-  const range = calendarMonthRange(anchorDate, planTimezone);
-
   useEffect(() => {
-    if (focusSessionId || !initialDate || window.history.state?.racePredictorCalendarDate !== "automatic") return;
-    initialDateResolved.current = true;
-    setAnchorDate(today);
-    setSelectedDate(today);
-  }, []);
-
-  useEffect(() => {
-    const restoreCalendarEntry = (event: PageTransitionEvent) => {
-      if (!event.persisted || focusSessionId || window.history.state?.racePredictorCalendarDate !== "automatic") return;
+    // Correct the initial guess only once, after the plan's timezone is known.
+    if (data && !initialDateResolved.current) {
       initialDateResolved.current = true;
-      entryPositioned.current = false;
-      entryPositioningCancelled.current = false;
-      requestedPositionDate.current = null;
-      setAnchorDate(today);
-      setSelectedDate(today);
-    };
-    window.addEventListener("pageshow", restoreCalendarEntry);
-    return () => window.removeEventListener("pageshow", restoreCalendarEntry);
-  }, [focusSessionId, today]);
+      if (today !== anchorDate) {
+        setAnchorDate(today);
+        setSelectedDate(today);
+        return;
+      }
+    }
+    if (data || initialDateResolved.current) {
+      calendar.remember({ anchor: anchorDate, selected: selectedDate, timezone: planTimezone }, resource);
+    }
+  }, [calendar, resource, data, today, anchorDate, selectedDate, planTimezone]);
 
   useEffect(() => {
     const cancelEntryPositioning = () => { entryPositioningCancelled.current = true; };
@@ -1084,77 +1102,24 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   }, []);
 
   useEffect(() => {
-    if (!loadedOnce.current) return;
+    if (!data || !initialDateResolved.current) return;
     const params = new URLSearchParams(window.location.search);
-    params.set("date", selectedDate);
+    if (selectedDate !== today || initialDate || params.has("date")) params.set("date", selectedDate);
     if (!selectedDetail) params.delete("session");
-    const state = { ...(window.history.state ?? {}), ...(dateChangedByUser.current ? { racePredictorCalendarDate: "automatic" } : {}) };
-    window.history.replaceState(state, "", `${window.location.pathname}?${params.toString()}${window.location.hash}`);
-  }, [selectedDate, selectedDetail]);
-
-  async function loadCalendar(successMessage?: string) {
-    calendarRequestRef.current?.abort();
-    const request = new AbortController();
-    calendarRequestRef.current = request;
-    if (!loadedOnce.current || loadedRange !== range.month) setState("loading");
-    setMessage("Loading the approved schedule…");
-    try {
-      const supplemental = Promise.all([
-        apiRequest("/api/v1/coaching/plans/active", { signal: request.signal }).catch(() => null),
-        apiRequest("/api/v1/coaching/today", { signal: request.signal }).catch(() => null),
-      ]);
-      const response = await apiRequest(`/api/v1/coaching/calendar?from=${range.from}&to=${range.to}`, { signal: request.signal });
-      if (calendarRequestRef.current !== request) return;
-      const calendarData = calendarRouteDataSchema.parse(response);
-      if (calendarData.from !== range.from || calendarData.to !== range.to) {
-        throw new Error("Calendar response did not match the requested date range.");
-      }
-      const timezone = String(calendarData.timezone ?? timezoneDefault);
-      setPlanTimezone(timezone);
-      if (!loadedOnce.current && !initialDateResolved.current) {
-        initialDateResolved.current = true;
-        const resolvedToday = localDateInTimezone(timezone);
-        if (resolvedToday !== anchorDate) {
-          setAnchorDate(resolvedToday); setSelectedDate(resolvedToday);
-          if (!resolvedToday.startsWith(range.month)) return;
-        }
-      }
-      void supplemental.then(([active, todayContext]) => {
-        if (request.signal.aborted || calendarRequestRef.current !== request) return;
-        const activeRecord = asRecord(active);
-        const startsOn = String(activeRecord.startsOn ?? "");
-        const endsOn = String(activeRecord.endsOn ?? "");
-        setPlanRange(/^\d{4}-\d{2}-\d{2}$/.test(startsOn) && /^\d{4}-\d{2}-\d{2}$/.test(endsOn) ? { startsOn, endsOn } : null);
-        const stale = asRecord(asRecord(todayContext).stale);
-        setStaleMessage(stale.isStale === true ? String(stale.reason ?? "The approved schedule was built from older activity history.") : undefined);
-      });
-      const normalizedSessions = normalizeCalendarSessions(calendarData);
-      const normalizedActivities = normalizeCalendarActivities(calendarData);
-      setSessions(normalizedSessions);
-      setActivities(normalizedActivities);
-      setActivitiesReadStatus(calendarActivitiesReadStatus(calendarData));
-      setPlanReadStatus(calendarData.planReadStatus);
-      setScheduleReadStatus(calendarData.scheduleReadStatus);
-      setSelectedDetail((current) => {
-        if (current?.kind === "session" && normalizedSessions.some((session) => session.id === current.id)) return current;
-        if (current?.kind === "activity" && normalizedActivities.some((activity) => activity.id === current.id)) return current;
-        if (current?.kind === "day") return current;
-        return null;
-      });
-      loadedOnce.current = true;
-      setLoadedRange(range.month);
-      setState("success"); setMessage(successMessage);
-    setRangeAnnouncement(`${range.monthLabel}, ${formatCoachingDate(range.from, timezone)} to ${formatCoachingDate(range.to, timezone)}`);
-    } catch (error) {
-      if (request.signal.aborted || calendarRequestRef.current !== request) return;
-      setState(loadedOnce.current && loadedRange === range.month ? "success" : "error");
-      setMessage(error instanceof Error ? error.message : "Calendar could not be loaded.");
+    const query = params.toString();
+    if (query !== window.location.search.slice(1)) {
+      window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
     }
-  }
+  }, [data, selectedDate, selectedDetail, today, initialDate]);
+
   useEffect(() => {
-    void loadCalendar();
-    return () => calendarRequestRef.current?.abort();
-  }, [range.from, range.to]);
+    if (!data) return;
+    setSelectedDetail((current) => {
+      if (current?.kind === "session" && !data.sessions.some((item) => item.id === current.id)) return null;
+      if (current?.kind === "activity" && !data.activities.some((item) => item.id === current.id)) return null;
+      return current;
+    });
+  }, [data]);
 
   useEffect(() => {
     const refresh = () => setDateTick((value) => value + 1);
@@ -1214,7 +1179,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   useEffect(() => {
     if (state !== "success" || (entryPositioned.current && !requestedPositionDate.current) || entryPositioningCancelled.current) return;
     const requestedDate = requestedPositionDate.current;
-    const explicitDate = initialDate && window.history.state?.racePredictorCalendarDate !== "automatic";
+    const explicitDate = initialDate;
     if (!requestedDate && !explicitDate && (planReadStatus === "unavailable" || focusSessionId)) return;
     const positionDate = requestedDate ?? (explicitDate ? initialDate : today);
     if (!positionDate.startsWith(range.month)) return;
@@ -1275,7 +1240,6 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   }, [selectedDetail, activityDetails, sessions]);
 
   function chooseDate(date: string, positionWeek = false) {
-    dateChangedByUser.current = true;
     initialDateResolved.current = true;
     if (positionWeek) {
       requestedPositionDate.current = date;
@@ -1303,7 +1267,6 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   function moveMonth(offset: number) {
     if (selectedDetail) return;
     initialDateResolved.current = true;
-    dateChangedByUser.current = true;
     const date = new Date(Date.UTC(Number(anchorDate.slice(0, 4)), Number(anchorDate.slice(5, 7)) - 1 + offset, 1));
     const firstDate = date.toISOString().slice(0, 10);
     requestedPositionDate.current = firstDate;
@@ -1329,7 +1292,6 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       });
       window.dispatchEvent(new Event("plan-changed"));
       setPending(null); setActionState("success"); setActionMessage("Change saved with its reason. The approved source remains unchanged.");
-      await loadCalendar();
     } catch (error) {
       const code = (error as Error & { code?: string }).code;
       setPending(null); setActionState("error");
@@ -1358,7 +1320,6 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       window.dispatchEvent(new Event("plan-changed"));
       setAmendDraft(null); setActionState("success");
       setActionMessage("Session amended. The approved source and your reason are preserved for later coaching review.");
-      await loadCalendar();
     } catch (error) {
       const code = (error as Error & { code?: string }).code;
       setAmendDraft(null); setActionState("error");
@@ -1509,7 +1470,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
         <h3>{activityRecord?.activity?.title || activitySummary?.title || "Activity details"}</h3>
         {!activityRecord || activityRecord.status === "loading" ? <p role="status">Loading activity details…</p> : activityRecord.status === "error" ? <div role="alert"><p>{activityRecord.error || "Activity details are temporarily unavailable."}</p><button className="button button-secondary" type="button" onClick={() => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); }}>Try again</button></div> : activityRecord.activity ? <ActivityRecordContent activity={activityRecord.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={2} showTitle={false} /> : null}
       </div> : <>
-      {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={() => void loadCalendar()}>Retry calendar</button></div> : null}
+      {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={refresh}>Retry calendar</button></div> : null}
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
         {dayActivities.map((activity) => {
           const metrics = [activity.distanceMeters > 0 ? formatDistance(activity.distanceMeters) : null, activity.elapsedTimeSeconds > 0 ? formatDuration(activity.elapsedTimeSeconds) : null, activity.averagePaceSecondsPerKm > 0 ? `${formatPace(activity.averagePaceSecondsPerKm)}/km` : null].filter(Boolean).join(" · ");
@@ -1550,10 +1511,10 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   };
 
   return <CoachShell page="calendar" title="Calendar" subtitle="Your planned sessions and recorded activities" meta={planTimezone}>
-      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest onRefreshTraining={() => void loadCalendar()} />}</div><p id="calendar-scroll-help" className="sr-only">Select a date, then open any planned session or recorded activity.</p></section>
+      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div><p id="calendar-scroll-help" className="sr-only">Select a date, then open any planned session or recorded activity.</p></section>
     {state === "loading" ? <StatusLine state="loading" message={message} /> : null}
-    {state === "error" ? <section className="coach-panel calendar-state-panel calendar-state-panel--error" role="alert"><h2>Calendar could not be loaded</h2><p>{message ?? "The approved schedule is temporarily unavailable."}</p><button className="button button-primary" type="button" onClick={() => void loadCalendar()}>Retry calendar</button></section> : null}
-    {state === "success" && message ? <StatusLine state="success" message={message} /> : null}
+    {state === "error" ? <section className="coach-panel calendar-state-panel calendar-state-panel--error" role="alert"><h2>Calendar could not be loaded</h2><p>{message ?? "The approved schedule is temporarily unavailable."}</p><button className="button button-primary" type="button" onClick={refresh}>Retry calendar</button></section> : null}
+    {data && error ? <div className="coach-status coach-status--error" role="status">{message} <button className="button button-secondary" onClick={refresh}>Retry calendar</button></div> : null}
     <StatusLine state={actionState} message={actionMessage} />
     {state === "success" && staleMessage ? <section className="coach-panel calendar-state-panel calendar-state-panel--stale" role="status"><strong>Schedule context needs review</strong><span>{staleMessage} The approved plan has not been changed.</span><Link className="text-link" href="/dashboard/plan">Review plan</Link></section> : null}
     {state === "success" && focusMessage ? <p className="coach-status coach-status--error" role="alert">{focusMessage}</p> : null}

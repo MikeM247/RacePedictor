@@ -27,11 +27,20 @@ export async function registrationTransaction(
   }
   const context = await createTrainingPlanGoalContextReader({ prisma: db }).findForPlan(scope, plan);
   const target = context?.goal?.target;
-  const runs = raceWorkouts(plan.workouts, [
+  const detected = raceWorkouts(plan.workouts, [
     ...(context?.milestones ?? plan.milestones ?? []),
     ...(target?.kind === "performance" && target.eventName ? [target] : []),
   ]);
   const where = { ...owner, planId: plan.id };
+  const rows = await db.raceRegistration.findMany({
+    where, select: { sessionId: true, organised: true, raceName: true, paid: true,
+      url: true, registered: true, opensOn: true, remind: true, revision: true },
+  });
+  const saved = new Map(rows.map(row => [row.sessionId, row]));
+  const inferred = new Set(detected.map(run => run.id));
+  // Keep reads sparse. Only a write can nominate an additional prescribed run.
+  const runs = plan.workouts.filter(w => w.kind === "run" &&
+    (inferred.has(w.id) || saved.has(w.id) || w.id === change?.sessionId));
   const projections = await db.calendarSessionProjection.findMany({
     where: { athleteId, planId: plan.id, sessionId: { in: runs.map(w => w.id) } },
     select: { sessionId: true, effectiveSession: true, status: true },
@@ -48,7 +57,12 @@ export async function registrationTransaction(
     const race = races.find(r => r.sessionId === sessionId);
     if (!race) throw conflict();
     if (opensOn && opensOn > race.date) throw invalid();
-    const data = { registered, opensOn, remind, url, revision: revision + 1 };
+    if (!inferred.has(sessionId) && !change.raceName) throw invalid();
+    // Unmarking changes only the label. The original details remain available for restoration.
+    const previous = saved.get(sessionId) ?? emptyRegistration;
+    const data = change.organised
+      ? { registered, opensOn, remind, url, raceName: change.raceName, paid: change.paid, organised: true, revision: revision + 1 }
+      : { ...previous, organised: false, revision: revision + 1 };
     const key = { ...where, sessionId };
     if (!revision) {
       await db.raceRegistration.create({ data: { ...key, ...data } });
@@ -56,11 +70,9 @@ export async function registrationTransaction(
       const write = await db.raceRegistration.updateMany({ where: { ...key, revision }, data });
       if (write.count !== 1) throw conflict();
     }
+    saved.set(sessionId, { ...data, sessionId });
   }
-  const rows = await db.raceRegistration.findMany({
-    where, select: { sessionId: true, url: true, registered: true, opensOn: true, remind: true, revision: true },
-  });
-  return parseRaces(races.map(race => ({ ...race, ...(rows.find(row => row.sessionId === race.sessionId) ?? emptyRegistration) })));
+  return parseRaces(races.map(race => ({ ...race, ...(saved.get(race.sessionId) ?? emptyRegistration) })));
 }
 
 export async function registrationRequest(security: SensitiveRouteContext, request: Request) {

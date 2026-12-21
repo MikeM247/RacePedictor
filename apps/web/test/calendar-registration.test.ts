@@ -95,3 +95,58 @@ test("the registration handler rejects cross-origin writes before connecting", a
   });
   await assert.rejects(registrationRequest({ mode: "authenticated", actor }, req), { status: 403 });
 });
+
+test("a training run can host one reversible organised race without rewriting the plan", async () => {
+  const workout = { ...plan.workouts[0], title: "Steady run" };
+  const training = { ...plan, workouts: [workout] };
+  const original = JSON.stringify(training);
+  type Row = typeof emptyRegistration & { sessionId: string };
+  let row: Row | undefined;
+  let skipped = false;
+  const db = {
+    athleteAccess: { findFirst: async () => ({ id: "owner" }) },
+    trainingPlanProjection: { findMany: async () => [{ athleteId: plan.athleteId, planId: plan.id,
+      planVersion: 1, planStatus: "active", active: true, contentHash: plan.approval.contentHash, plan: training }] },
+    trainingPlanGoalContextProjection: { findUnique: async () => null },
+    calendarSessionProjection: { findMany: async () => [{ sessionId: workout.id, effectiveSession: workout,
+      status: skipped ? "skipped" : "upcoming" }] },
+    raceRegistration: {
+      findMany: async () => row ? [row] : [],
+      create: async ({data}: {data: Row & { userId: string; athleteId: string; planId: string }}) => {
+        assert.equal(row, undefined);
+        const { userId, athleteId, planId, ...fields } = data;
+        assert.deepEqual([userId, athleteId, planId], [actor.userId, plan.athleteId, plan.id]);
+        row = fields;
+      },
+      updateMany: async ({where, data}: {where: Row; data: Row}) => {
+        if (where.revision !== row?.revision) return { count: 0 };
+        row = { ...data, sessionId: where.sessionId };
+        return { count: 1 };
+      },
+    },
+  } as unknown as Prisma.TransactionClient;
+  const details = { ...input, raceName: "Riverside 7K", url: "https://example.org/7k", paid: true,
+    opensOn: "2026-08-09", remind: true };
+  for (const extra of [{ raceName: " " }, { raceName: "a".repeat(121) }, { paid: "yes" }, { organised: 0 }])
+    assert.equal(registrationInput({ ...details, ...extra }), null);
+  assert.deepEqual(await registrationTransaction(db, scope), []);
+  await assert.rejects(registrationTransaction(db, scope, input), { status: 400 });
+  const [created] = await registrationTransaction(db, scope, details);
+  assert.equal(created.title, "Steady run");
+  assert.equal(created.paid, true);
+  assert.equal(created.registered, false);
+  assert.equal(reminderDue(created, created.date), true);
+  const [hidden] = await registrationTransaction(db, scope, { ...details, revision: 1, organised: false, url: null, paid: false });
+  assert.equal(hidden.url, details.url);
+  assert.equal(hidden.paid, true);
+  assert.equal(reminderDue(hidden, hidden.date), false);
+  assert.deepEqual((await registrationTransaction(db, scope)), [hidden]);
+  const [restored] = await registrationTransaction(db, scope, { ...details, revision: 2, registered: true, paid: false, remind: false });
+  assert.equal(restored.registered, true);
+  assert.equal(restored.paid, false);
+  assert.equal(restored.revision, 3);
+  assert.equal(JSON.stringify(training), original);
+  skipped = true;
+  assert.deepEqual(await registrationTransaction(db, scope), []);
+  await assert.rejects(registrationTransaction(db, scope, { ...details, revision: 3 }), { status: 409 });
+});

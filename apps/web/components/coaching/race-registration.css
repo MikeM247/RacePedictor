@@ -23,3 +23,15 @@
   .calendar-day-heading:has(.race-symbol) { gap:1px!important }
   .calendar-day-heading:has(.race-symbol) .today-marker { display:none }
 }
+.race-option,.race-checks { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; overflow-wrap:anywhere }
+.race-option { justify-content:space-between; margin-bottom:16px; color:#ccdee7 }
+.race-option .button,.race-remove .button { min-height:44px; white-space:normal }
+.race-entry header { justify-content:flex-start }
+.race-original,.race-remove p { color:#b8ceda; font-size:.9rem }
+.race-remove summary { cursor:pointer; color:#c6d7df; font-size:.9rem; padding:12px 0; min-height:44px }
+.race-remove .button { margin-top:10px }
+.race-remove summary:focus-visible { outline:2px solid #ffce83; outline-offset:2px }
+@media(max-width:600px) {
+  .race-option .button { width:100% }
+  .race-entry form .button { flex:1 1 auto }
+}

@@ -39,7 +39,7 @@ import "./coaching-ui.css";
 import { ActivePlanOverview } from "./active-plan-overview";
 import { DailyWellbeingHistory } from "./daily-wellbeing-history";
 import { RaceRegistration } from "./race-registration";
-import { reminderDue } from "../../lib/race-registration";
+import { emptyRegistration, reminderDue } from "../../lib/race-registration";
 import { CalendarDaySummary } from "./calendar-day-summary";
 import { calendarDayRecords, compactCalendarMetric } from "../../lib/calendar-display";
 import { calculateCalendarTotals } from "../../lib/calendar-totals";
@@ -1405,8 +1405,8 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const isToday = date === today;
     const inMonth = date.startsWith(`${month}-`);
     const primarySession = daySessions[0];
-    const dayRaces = daySessions.map(matchingRace).filter(r => r !== undefined);
-    const raceLabel = dayRaces.map(r => r.title + (r.registered ? " · Registered" : " · Not registered")).join(", ");
+    const dayRaces = daySessions.map(matchingRace).filter(r => r !== undefined).filter(r => r.organised);
+    const raceLabel = dayRaces.map(r => (r.raceName ?? r.title) + (r.registered ? " · Registered" : " · Not registered") + (r.paid ? " · Paid" : " · Not paid")).join(", ");
     const allRegistered = dayRaces.every(r => r.registered);
     const openDay = (event: ReactMouseEvent<HTMLButtonElement>) => {
       initialDateResolved.current = true;
@@ -1421,7 +1421,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       compactActivity.distanceMeters > 0 ? `${Number((compactActivity.distanceMeters / 1000).toFixed(1))} km` : null,
       compactActivity.elapsedTimeSeconds > 0 ? formatDuration(compactActivity.elapsedTimeSeconds) : null,
     ].filter(Boolean).join(" · ") : "";
-    const plannedLabel = primarySession?.kind === "rest" ? "Rest" : primarySession ? primarySession.title : "";
+    const plannedLabel = primarySession?.kind === "rest" ? "Rest" : primarySession ? dayRaces.find(r => r.sessionId === primarySession.id)?.raceName ?? primarySession.title : "";
     const plannedMetrics = primarySession && primarySession.kind !== "rest" ? formatSessionTarget(primarySession) : "";
     const plannedCompact = primarySession?.kind === "rest" ? "Rest" : primarySession ? compactCalendarMetric(primarySession.distanceMeters, primarySession.durationMinutes * 60) : "";
     const recordedCompact = compactActivity ? compactCalendarMetric(compactActivity.distanceMeters, compactActivity.elapsedTimeSeconds) : "";
@@ -1483,8 +1483,13 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
         {!activityRecord || activityRecord.status === "loading" ? <p role="status">Loading activity details…</p> : activityRecord.status === "error" ? <div role="alert"><p>{activityRecord.error || "Activity details are temporarily unavailable."}</p><button className="button button-secondary" type="button" onClick={() => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); }}>Try again</button></div> : activityRecord.activity ? <ActivityRecordContent activity={activityRecord.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={2} showTitle={false} /> : null}
       </div> : <>
       {daySessions.map(session => {
+        if (!onlineMode || !registration.data || !data?.planId || session.kind !== "run" || session.status === "skipped") return null;
         const race = matchingRace(session);
-        return race ? <RaceRegistration key={race.planId + "/" + session.id} race={race} today={today} /> : null;
+        // A stale month must never show an existing registration as a new entry.
+        if (!race && races.some(row => row.sessionId === session.id)) return null;
+        const entry = race ?? { ...emptyRegistration, organised: false, planId: data.planId,
+          sessionId: session.id, date: session.effectiveDate, prescribedDate: session.prescribedDate, title: session.title };
+        return <RaceRegistration key={entry.planId + "/" + session.id} race={entry} today={today} />;
       })}
       {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={refresh}>Retry calendar</button></div> : null}
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
@@ -1527,13 +1532,13 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   };
 
   return <CoachShell page="calendar" title="Calendar" subtitle="Your planned sessions and recorded activities" meta={planTimezone}>
-      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div>{races.length > 0 && <div className="race-key" aria-label="Race registration key">
+      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div>{races.some(r => r.organised) && <div className="race-key" aria-label="Race registration key">
         <span><b className="race-symbol" data-done="true" aria-hidden="true">✓</b> Registered</span>
         <span><b className="race-symbol" aria-hidden="true">○</b> Not registered</span>
       </div>}
       {races.filter(r => reminderDue(r, today)).map(race =>
         <div className="race-alert" key={race.sessionId}>
-          <span>Registration reminder · {race.title}</span>
+          <span>Registration reminder · {race.raceName ?? race.title}</span>
           <button type="button" className="text-link" onClick={event => {
             chooseDate(race.date, true);
             detailLauncherRef.current = event.currentTarget;

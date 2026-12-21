@@ -38,6 +38,8 @@ import "../activities/activities.css";
 import "./coaching-ui.css";
 import { ActivePlanOverview } from "./active-plan-overview";
 import { DailyWellbeingHistory } from "./daily-wellbeing-history";
+import { RaceRegistration } from "./race-registration";
+import { reminderDue } from "../../lib/race-registration";
 import { CalendarDaySummary } from "./calendar-day-summary";
 import { calendarDayRecords, compactCalendarMetric } from "../../lib/calendar-display";
 import { calculateCalendarTotals } from "../../lib/calendar-totals";
@@ -966,6 +968,7 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
   localDateInTimezone(timezone); // Reject invalid zones before replacing a usable snapshot.
   return {
     timezone,
+    planId: data.planId,
     sessions: normalizeCalendarSessions(data),
     activities: normalizeCalendarActivities(data),
     activitiesReadStatus: calendarActivitiesReadStatus(data),
@@ -977,7 +980,7 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
 export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }: { initialDate?: string; focusSessionId?: string; onlineMode?: boolean }) {
   const { calendarMonthSummaryEnabled } = useDashboardFeatures();
   const [compactCalendar, setCompactCalendar] = useState(false);
-  const { calendar } = useHomeData();
+  const { calendar, registrations } = useHomeData();
   const [restored] = useState(() => !initialDate && !focusSessionId ? calendar.view : undefined);
   const [anchorDate, setAnchorDate] = useState(() => initialDate ?? restored?.anchor ?? localDateInTimezone(calendar.view?.timezone ?? timezoneDefault));
   const [selectedDate, setSelectedDate] = useState(restored?.selected ?? anchorDate);
@@ -985,6 +988,11 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   const month = anchorDate.slice(0, 7);
   const resource = useMemo(() => calendar.month(calendarMonthRange(month + "-01"), parseMonth), [calendar, month]);
   const { data, error, refresh } = useHomeResource(resource);
+  const registration = useHomeResource(registrations, onlineMode);
+  const races = (registration.data ?? []).filter(r => r.planId === data?.planId);
+  const matchingRace = (session: CalendarSessionView) => races.find(r =>
+    r.sessionId === session.id && r.prescribedDate === session.prescribedDate &&
+    r.date === session.effectiveDate && session.kind === "run" && session.status !== "skipped");
   const { data: plan, error: planError } = useHomeResource(calendar.plan);
   const { data: staleMessage } = useHomeResource(calendar.context);
   const planRange = planError ? null : plan;
@@ -1397,6 +1405,9 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const isToday = date === today;
     const inMonth = date.startsWith(`${month}-`);
     const primarySession = daySessions[0];
+    const dayRaces = daySessions.map(matchingRace).filter(r => r !== undefined);
+    const raceLabel = dayRaces.map(r => r.title + (r.registered ? " · Registered" : " · Not registered")).join(", ");
+    const allRegistered = dayRaces.every(r => r.registered);
     const openDay = (event: ReactMouseEvent<HTMLButtonElement>) => {
       initialDateResolved.current = true;
       setSelectedDate(date);
@@ -1416,8 +1427,9 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const recordedCompact = compactActivity ? compactCalendarMetric(compactActivity.distanceMeters, compactActivity.elapsedTimeSeconds) : "";
     const metricLabel = compactCalendar ? `${primarySession ? `; planned ${plannedCompact}${primarySession.status === "skipped" ? ", skipped" : ""}` : ""}${compactActivity ? `; recorded ${recordedCompact}` : ""}` : "";
     return <div className="calendar-day-cell" key={date}>
-      <button id={`calendar-day-${date}`} className={`calendar-day${isToday ? " calendar-day--today" : ""}${inMonth ? "" : " calendar-day--outside"}`} type="button" onClick={openDay} aria-pressed={selectedDate === date} aria-current={isToday ? "date" : undefined} aria-haspopup="dialog" aria-label={`Select ${formatCoachingDate(date, "UTC")}${isToday ? ", today" : ""}; ${daySessions.length} planned, ${dayActivities.length} recorded${metricLabel}`}>
-        <span className="calendar-day-heading"><time dateTime={date}>{Number(date.slice(-2))}</time>{isToday ? <span className="today-marker">Today</span> : null}</span>
+      <button id={`calendar-day-${date}`} className={`calendar-day${isToday ? " calendar-day--today" : ""}${inMonth ? "" : " calendar-day--outside"}`} type="button" onClick={openDay} aria-pressed={selectedDate === date} aria-current={isToday ? "date" : undefined} aria-haspopup="dialog" aria-label={`Select ${formatCoachingDate(date, "UTC")}${isToday ? ", today" : ""}; ${daySessions.length} planned, ${dayActivities.length} recorded${metricLabel}${raceLabel ? "; " + raceLabel : ""}`}>
+        <span className="calendar-day-heading"><time dateTime={date}>{Number(date.slice(-2))}</time>{isToday ? <span className="today-marker">Today</span> : null}
+          {raceLabel && <span className="race-symbol" title={raceLabel} aria-hidden="true" data-done={allRegistered}>{allRegistered ? "✓" : "○"}</span>}</span>
         <span className="calendar-day-entries calendar-day-entries--full">
           {primarySession ? <span className={`calendar-entry calendar-entry--planned${primarySession.kind === "rest" ? " calendar-entry--rest" : ""}`}><b>PLANNED</b><strong>{plannedLabel}</strong>{plannedMetrics ? <small>{plannedMetrics}</small> : null}</span> : null}
           {extraCount > 0 ? <span className="calendar-entry-more">+{extraCount} more</span> : null}
@@ -1470,6 +1482,10 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
         <h3>{activityRecord?.activity?.title || activitySummary?.title || "Activity details"}</h3>
         {!activityRecord || activityRecord.status === "loading" ? <p role="status">Loading activity details…</p> : activityRecord.status === "error" ? <div role="alert"><p>{activityRecord.error || "Activity details are temporarily unavailable."}</p><button className="button button-secondary" type="button" onClick={() => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); }}>Try again</button></div> : activityRecord.activity ? <ActivityRecordContent activity={activityRecord.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={2} showTitle={false} /> : null}
       </div> : <>
+      {daySessions.map(session => {
+        const race = matchingRace(session);
+        return race ? <RaceRegistration key={race.planId + "/" + session.id} race={race} today={today} /> : null;
+      })}
       {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={refresh}>Retry calendar</button></div> : null}
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
         {dayActivities.map((activity) => {
@@ -1511,7 +1527,23 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   };
 
   return <CoachShell page="calendar" title="Calendar" subtitle="Your planned sessions and recorded activities" meta={planTimezone}>
-      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div><p id="calendar-scroll-help" className="sr-only">Select a date, then open any planned session or recorded activity.</p></section>
+      <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div>{races.length > 0 && <div className="race-key" aria-label="Race registration key">
+        <span><b className="race-symbol" data-done="true" aria-hidden="true">✓</b> Registered</span>
+        <span><b className="race-symbol" aria-hidden="true">○</b> Not registered</span>
+      </div>}
+      {races.filter(r => reminderDue(r, today)).map(race =>
+        <div className="race-alert" key={race.sessionId}>
+          <span>Registration reminder · {race.title}</span>
+          <button type="button" className="text-link" onClick={event => {
+            chooseDate(race.date, true);
+            detailLauncherRef.current = event.currentTarget;
+            setSelectedDetail({ kind: "day", date: race.date });
+          }}>View race</button>
+        </div>)}
+      {data?.planId && registration.error && <div className="race-alert" role="status">Registration details could not be refreshed.
+        <button className="text-link" type="button" onClick={registration.refresh}>Retry registrations</button>
+      </div>}
+      <p id="calendar-scroll-help" className="sr-only">Select a date, then open any planned session or recorded activity.</p></section>
     {state === "loading" ? <StatusLine state="loading" message={message} /> : null}
     {state === "error" ? <section className="coach-panel calendar-state-panel calendar-state-panel--error" role="alert"><h2>Calendar could not be loaded</h2><p>{message ?? "The approved schedule is temporarily unavailable."}</p><button className="button button-primary" type="button" onClick={refresh}>Retry calendar</button></section> : null}
     {data && error ? <div className="coach-status coach-status--error" role="status">{message} <button className="button button-secondary" onClick={refresh}>Retry calendar</button></div> : null}

@@ -1,0 +1,25 @@
+.race-entry { display:grid; gap:.75rem; margin:0 0 1rem; min-width:0; padding:16px; border:1px solid #3b5968; background:#112733; color:#eff8fa; border-radius:12px; overflow-wrap:anywhere }
+.race-entry header,.race-actions,.race-key { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+.race-entry header { justify-content:space-between }
+.race-entry h3,.race-entry p,.race-entry .eyebrow { margin:0 }
+.race-state,.race-due,.race-symbol { color:#ffce83 }
+.race-state { font-size:.82rem; padding:3px 9px; border-radius:20px; border:1px solid currentColor }
+.race-entry .race-url { color:#8eeae2; text-underline-offset:3px; width:fit-content; max-width:100%; overflow-wrap:anywhere }
+.race-entry form,.race-entry label { display:grid; gap:7px; min-width:0; color:#e4eff2 }
+.race-entry form { gap:14px }
+.race-entry input:not([type=checkbox]) { background:#091b27; color:#fff; border:1px solid #698493; border-radius:7px; width:100%; max-width:100%; min-width:0; min-height:44px; padding:8px; font:inherit; font-size:16px; color-scheme:dark }
+.race-entry label.race-remind { display:flex; align-items:center; min-height:44px }
+.race-entry input[type=checkbox] { flex:0 0 20px; width:20px; height:20px; accent-color:#73ded3 }
+.race-entry [role=alert] { color:#ffbaac }
+.race-actions .button { min-height:44px; white-space:normal }
+.race-key { color:#dcebf1; font-size:.8rem; gap:.5rem 1rem; margin:4px 0 }
+.race-key .race-symbol,.calendar-day .race-symbol { font-size:.95rem; font-weight:800; line-height:1.2 }
+.race-state[data-done=true],.race-symbol[data-done=true] { color:#79e8cc }
+.race-alert { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; color:#ffda98; font-size:.9rem; overflow-wrap:anywhere }
+.race-alert button { min-height:44px }
+@media(max-width:600px) {
+  .race-entry { padding:12px }
+  .race-actions .button { flex:1 1 100% }
+  .calendar-day-heading:has(.race-symbol) { gap:1px!important }
+  .calendar-day-heading:has(.race-symbol) .today-marker { display:none }
+}

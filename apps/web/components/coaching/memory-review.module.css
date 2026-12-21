@@ -1,0 +1,71 @@
+.modal {
+  width: min(94vw, 36rem);
+  max-height: 90dvh;
+  overflow: auto;
+  color: #142f4d;
+  background: white;
+}
+.body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.body > * {
+  min-width: 0;
+  margin: 0;
+}
+.body header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.body h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.body article {
+  border-left: 3px solid #117966;
+  padding: 12px;
+  background: #edf8f6;
+}
+.body label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.body textarea,
+.body select,
+.body button {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #9bafc3;
+  border-radius: 8px;
+  padding: 10px;
+  background: white;
+}
+.body header button {
+  width: auto;
+}
+.body summary,
+.body button {
+  cursor: pointer;
+  font-weight: 600;
+}
+.body .primary {
+  background: #154781;
+  color: white;
+}
+.body button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.body a,
+.body summary {
+  color: #144e90;
+}

@@ -63,7 +63,7 @@ test("progressive dictation persists only session and attempt metadata", async (
   assert.doesNotMatch(session, /^\s*(audio|transcript|words|payload)\s+/imu);
 
   const directories = (await readdir(migrationsUrl, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-  const migration = await readFile(new URL(`${directories.at(-1)}/migration.sql`, migrationsUrl), "utf8");
+  const migration = await readFile(new URL(`${directories.find(name => name.endsWith("_progressive_dictation_sessions"))}/migration.sql`, migrationsUrl), "utf8");
   assert.match(migration, /coach_progressive_dictation_sessions/iu);
   assert.match(migration, /chunk_minute/iu);
   assert.match(migration, /coach_voice_attempts_progressive_binding_check/iu);

@@ -109,6 +109,7 @@ enum ActivityReviewRequestStatus {
 }
 
 model Activity {
+  coachingMemories CoachingMemory[]
   id                      String                    @id @default(cuid())
   athleteId               String
   sourceType              SourceType
@@ -422,6 +423,7 @@ model DashboardAppearance {
 }
 
 model AthleteAccess {
+  coachingMemories CoachingMemory[]
   id        String            @id @default(cuid())
   userId    String
   athleteId String
@@ -837,6 +839,7 @@ model DailyWellbeingCheckIn {
 }
 
 model TrainingPlanProjection {
+  coachingMemories CoachingMemory[]
   id          String   @id @default(cuid())
   athleteId   String
   planId      String
@@ -1175,4 +1178,33 @@ model MilestoneImageUpload {
   athlete Athlete @relation(fields: [athleteId], references: [id], onDelete: Cascade)
   @@index([expiresAt], map: "milestone_image_uploads_expiry")
   @@map("milestone_image_uploads")
+}
+
+// Only approvals enter this log. Every reference is bound to the same athlete.
+model CoachingMemory {
+  id                 String   @id @default(cuid())
+  userId             String
+  athleteId          String
+  planId             String
+  planVersion        Int
+  planHash           String
+  activityId         String
+  activityRevision   Int
+  reflectionRevision Int
+  sessionId          String?
+  sessionRevision    Int?
+  kind               String
+  guidance           String
+  reason             String
+  approvedAt         DateTime @default(now()) @db.Timestamptz(3)
+  throughDate        String
+  supersededAt       DateTime? @db.Timestamptz(3)
+  supersedesId       String? @unique
+  approvalHash       String @unique
+  owner              AthleteAccess @relation(fields: [userId, athleteId], references: [userId, athleteId], onDelete: Cascade)
+  plan               TrainingPlanProjection @relation(fields: [athleteId, planId], references: [athleteId, planId], onDelete: Cascade)
+  activity           Activity @relation(fields: [activityId, athleteId], references: [id, athleteId], onDelete: Cascade)
+
+  @@index([userId, athleteId, planId, supersededAt, throughDate])
+  @@map("coaching_memories")
 }

@@ -779,10 +779,8 @@ test("voice dictation stays in the composer, shows its listening level, and inse
   expect(Math.abs((listeningMicBounds!.y - listeningFrameBounds!.y) - (idleMicBounds!.y - frameBounds!.y))).toBeLessThanOrEqual(4);
   const waveformBounds = await page.locator(".coach-voice-waveform").boundingBox();
   expect(waveformBounds!.x + waveformBounds!.width).toBeLessThan(listeningMicBounds!.x);
-  const listeningColor = await stopButton.evaluate((button) => getComputedStyle(button).color.match(/\d+/gu)?.map(Number));
-  expect(listeningColor?.[0]).toBeGreaterThan(180);
-  expect(listeningColor?.[1]).toBeLessThan(100);
-  expect(listeningColor?.[2]).toBeLessThan(100);
+  // Wait for the shared button colour transition to reach the recording state.
+  await expect(stopButton).toHaveCSS("color", "rgb(216, 47, 61)");
   await page.locator(".coach-composer").screenshot({ path: path.join(captureDirectory, "orbit-microphone-listening.png"), animations: "disabled" });
   await expect.poll(() => page.locator(".coach-voice-waveform").evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue("--voice-level")))).toBeGreaterThan(0);
   await expect.poll(() => page.locator(".coach-voice-live-dot").evaluate((element) => getComputedStyle(element).animationName)).toBe("coach-voice-pulse");

@@ -1,3 +1,4 @@
+import { coachingBriefSchema } from "./coaching-memory.ts";
 import { z } from "zod";
 
 const stableId = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9:_-]*$/u);
@@ -106,6 +107,7 @@ export const coachSessionContextSchema = z.object({
 }).strict();
 
 export const coachContextSchema = z.object({
+  coachingBrief: coachingBriefSchema.optional(),
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
   timezone: z.string().min(1).max(80),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/u),

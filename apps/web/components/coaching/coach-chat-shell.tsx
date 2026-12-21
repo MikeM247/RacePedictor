@@ -22,6 +22,7 @@ import { createRecoveryContext, readRecoveryContext, recoveryReturnHref } from "
 import { DailyWellbeingCheckIn } from "./daily-wellbeing-check-in";
 import { DashboardNavigation } from "../dashboard/dashboard-navigation";
 import { CoachChatHistory } from "./coach-chat-history";
+import { MemoryReview } from "./memory-review";
 import { NativeModal } from "./native-modal";
 import "../dashboard/dashboard.css";
 import "./coach-chat.css";
@@ -135,6 +136,8 @@ export function CoachChatShell() {
   const [discardError, setDiscardError] = useState("");
   const [discardConflict, setDiscardConflict] = useState(false);
   const [archiveStatus, setArchiveStatus] = useState("");
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const memoryFocus = useRef<HTMLButtonElement | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [voiceCapabilities, setVoiceCapabilities] = useState<CoachVoiceCapabilities | null>(null);
   const voiceScopeRef = useRef("");
@@ -153,8 +156,8 @@ export function CoachChatShell() {
   }, [actorId, conversation.generation, conversation.sequence, topic, selectedRecord, context?.fingerprint]);
 
   useEffect(() => {
-    if (historyOpen || contextSheetOpen || conversationActionsOpen) stopAllCoachVoice();
-  }, [historyOpen, contextSheetOpen, conversationActionsOpen]);
+    if (memoryOpen || historyOpen || contextSheetOpen || conversationActionsOpen) stopAllCoachVoice();
+  }, [memoryOpen, historyOpen, contextSheetOpen, conversationActionsOpen]);
 
   const refreshVoiceCapabilities = useCallback(async () => {
     const payload = await requestJson("/api/v1/coaching/voice/capabilities", { cache: "no-store" });
@@ -733,6 +736,7 @@ export function CoachChatShell() {
           <div><h2>ORBIT <span>AI COACH</span></h2><p>{context ? `Here with you · ${context.localDate}` : "Your training companion"}</p></div>
           <span className={`orbit-presence orbit-presence--${context?.canSend ? "ready" : context ? "paused" : loadState === "error" ? "unavailable" : "loading"}`}><i aria-hidden="true" />{orbitStatus}</span>
           <div className="coach-history-actions">
+            <button type="button" onClick={e => { memoryFocus.current = e.currentTarget; setMemoryOpen(true); }}>Coaching memory</button>
             <button type="button" onClick={(event) => { historyReturnFocusRef.current = event.currentTarget; setHistoryOpen(true); }} disabled={archiving}>Previous chats</button>
             <button type="button" title="Choose how to clear this discussion" disabled={archiving || loadState !== "ready"} onClick={(event) => openClearConfirmation(event.currentTarget)}>Clear chat</button>
             <button type="button" onClick={(event) => { wellbeingReturnFocusRef.current = event.currentTarget; setWellbeingOpen(true); }}>Daily check-in</button>
@@ -808,10 +812,12 @@ export function CoachChatShell() {
         {context && !context.canSend ? <p className="coach-chat-paused" role="status">Chat replies are paused. Your conversation remains available, and your training plan is unchanged.</p> : null}
         <p className="coach-chat-boundary">ORBIT offers training guidance. Your plan only changes when you approve an update.</p>
       </section>
+      {memoryOpen && <MemoryReview onClose={() => setMemoryOpen(false)} onSaved={() => void refreshContext().catch(() => undefined)} returnFocusRef={memoryFocus} />}
       <CoachChatHistory open={historyOpen} onClose={() => setHistoryOpen(false)} returnFocusRef={historyReturnFocusRef} />
       <NativeModal open={conversationActionsOpen} titleId="coach-mobile-actions-title" onClose={() => setConversationActionsOpen(false)} returnFocusRef={mobileActionsTriggerRef} className="coach-mobile-actions-dialog">
         <header className="coach-overlay-heading"><h2 id="coach-mobile-actions-title">Conversation actions</h2><button type="button" aria-label="Close conversation actions" onClick={() => setConversationActionsOpen(false)}>×</button></header>
         <div className="coach-mobile-action-list">
+          <button type="button" onClick={() => { memoryFocus.current = mobileActionsTriggerRef.current; setConversationActionsOpen(false); window.requestAnimationFrame(() => setMemoryOpen(true)); }}>Coaching memory <span>Review decisions and your private brief</span></button>
           <button type="button" onClick={showHistoryFromActions} disabled={archiving}>Previous chats <span>Read saved chats</span></button>
           <button type="button" onClick={showArchiveFromActions} disabled={archiving || loadState !== "ready"}>Clear chat <span>Choose how to clear this discussion</span></button>
           <button type="button" onClick={showWellbeingFromActions}>Daily check-in <span>{context?.wellbeing?.status === "saved" ? "Review today’s recovery check-in" : "Add an optional recovery check-in"}</span></button>

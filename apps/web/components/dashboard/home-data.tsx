@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { imageViewSchema } from "../../../../packages/core/src/contracts/milestone-images.ts";
 import { createTrainingResource } from "../../lib/home-training-resource";
+import { parseRaces } from "../../lib/race-registration";
 import { CalendarCache } from "../../lib/calendar-cache";
 import { HomeResource } from "../../lib/home-cache";
 import { loadMilestoneTimeline } from "../../lib/milestone-timeline-client";
@@ -24,9 +25,10 @@ function createHomeData(revoke: () => void) {
   }, 300_000);
   const training = createTrainingResource((signal) => read("dashboard/training-summary", signal));
   const calendar = new CalendarCache(read);
-  const resources = [timeline, images, training, appearance, calendar];
+  const registrations = new HomeResource(async signal => parseRaces(await read("coaching/calendar/registrations", signal)));
+  const resources = [timeline, images, training, appearance, calendar, registrations];
   return {
-    timeline, images, training, appearance, calendar,
+    timeline, images, training, appearance, calendar, registrations, revoke,
     nextReview: 0,
     ensure: () => resources.forEach((resource) => resource.ensure()),
     clear: () => resources.forEach((resource) => resource.clear()),
@@ -42,14 +44,14 @@ export function useHomeData() {
   return cache;
 }
 
-export function useHomeResource<T>(resource: HomeResource<T>) {
-  const state = useSyncExternalStore(resource.subscribe, resource.snapshot, resource.snapshot);
-  useEffect(resource.ensure, [resource]);
+export function useHomeResource<T>(resource: HomeResource<T>, enabled = true) {
+  const state = useSyncExternalStore(enabled ? resource.subscribe : () => () => {}, resource.snapshot, resource.snapshot);
+  useEffect(() => { if (enabled) resource.ensure(); }, [resource, enabled]);
   return { ...state, refresh: resource.invalidate, accept: resource.accept };
 }
 
 const changes = ["milestones-changed", "milestone-images-changed", "race-history-changed",
-  "activities-changed", "activity-sync-complete", "plan-changed", "appearance-changed"];
+  "activities-changed", "registrations-changed", "activity-sync-complete", "plan-changed", "appearance-changed"];
 
 export function HomeDataProvider({ children, scope, className }: { children: ReactNode; scope: string; className?: string }) {
   const boundary = useRef<HTMLDivElement>(null);
@@ -73,6 +75,8 @@ export function HomeDataProvider({ children, scope, className }: { children: Rea
     };
     function invalidate(name: string) {
       if (!changes.includes(name)) return;
+      if (name === "registrations-changed") return cache.registrations.invalidate();
+      if (name === "plan-changed") cache.registrations.invalidate();
       if (name === "appearance-changed") return cache.appearance.invalidate();
       if (name === "milestone-images-changed") return cache.images.invalidate();
       if (name === "activity-sync-complete" || name === "activities-changed" || name === "plan-changed") {
@@ -84,7 +88,7 @@ export function HomeDataProvider({ children, scope, className }: { children: Rea
       if (name !== "race-history-changed") cache.training.invalidate();
     }
     const changed = (event: Event) => {
-      invalidate(event.type);
+      if (event.type !== "registrations-changed") invalidate(event.type);
       channel?.postMessage(event.type);
     };
     if (channel) channel.onmessage = (event) => invalidate(event.data);

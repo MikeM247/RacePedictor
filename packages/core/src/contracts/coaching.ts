@@ -830,6 +830,7 @@ export const calendarActivitySchema = activitySummarySchema.extend({
   localDate: dateSchema,
 }).strict();
 export const calendarRouteDataSchema = z.object({
+  planId: idSchema.optional(),
   from: dateSchema,
   to: dateSchema,
   sessions: z.array(calendarSessionSchema),

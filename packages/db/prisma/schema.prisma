@@ -423,6 +423,7 @@ model DashboardAppearance {
 }
 
 model AthleteAccess {
+  raceRegistrations RaceRegistration[]
   coachingMemories CoachingMemory[]
   id        String            @id @default(cuid())
   userId    String
@@ -839,6 +840,7 @@ model DailyWellbeingCheckIn {
 }
 
 model TrainingPlanProjection {
+  raceRegistrations RaceRegistration[]
   coachingMemories CoachingMemory[]
   id          String   @id @default(cuid())
   athleteId   String
@@ -1207,4 +1209,24 @@ model CoachingMemory {
 
   @@index([userId, athleteId, planId, supersededAt, throughDate])
   @@map("coaching_memories")
+}
+
+
+model RaceRegistration {
+  userId     String
+  athleteId  String
+  planId     String
+  sessionId  String
+  registered Boolean  @default(false)
+  url        String?
+  opensOn    String?
+  remind     Boolean  @default(false)
+  revision   Int      @default(1)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  owner      AthleteAccess          @relation(fields: [userId, athleteId], references: [userId, athleteId], onDelete: Cascade)
+  plan       TrainingPlanProjection @relation(fields: [athleteId, planId], references: [athleteId, planId], onDelete: Cascade)
+
+  @@id([userId, athleteId, planId, sessionId])
+  @@index([athleteId, planId])
+  @@map("race_registrations")
 }

@@ -222,6 +222,19 @@ test("all migrations apply to PostgreSQL and enforce tenant-safe cloud persisten
       JSON.stringify(prescribedSession),
     ]);
 
+    const register = (userId, planId, remind = false) => database.query(`
+      INSERT INTO "race_registrations" (
+        "userId", "athleteId", "planId", "sessionId", "remind", "updatedAt"
+      ) VALUES ($1, 'athlete_legacy', $2, 'run_concurrent', $3, CURRENT_TIMESTAMP)
+      RETURNING "registered", "url", "revision"
+    `, [userId, planId, remind]);
+    await assert.rejects(register("other", "plan_concurrent"), { code: "23503" });
+    await assert.rejects(register("user_owner", "other_plan"), { code: "23503" });
+    await assert.rejects(register("user_owner", "plan_concurrent", true), { code: "23514" });
+    assert.deepEqual((await register("user_owner", "plan_concurrent")).rows,
+      [{ registered: false, url: null, revision: 1 }]);
+    await assert.rejects(register("user_owner", "plan_concurrent"), { code: "23505" });
+
     const attemptConcurrentAmendment = (id, title, reason) => database.query(`
       WITH updated AS (
         UPDATE "calendar_session_projections"

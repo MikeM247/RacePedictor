@@ -435,7 +435,7 @@ export async function handleCloudCalendar(
   const { timezone } = planContext;
   const activityRead = await listCloudCalendarActivitiesSafely(composition, scope, parsed.data, timezone);
   try {
-    return success(calendarRouteDataSchema.parse({ ...parsed.data, sessions: schedule.sessions, historicalSessions: [], activities: activityRead.activities, activitiesReadStatus: activityRead.status, timezone, planReadStatus: planContext.planReadStatus, scheduleReadStatus: schedule.scheduleReadStatus }));
+    return success(calendarRouteDataSchema.parse({ ...parsed.data, ...(planContext.planId ? { planId: planContext.planId } : {}), sessions: schedule.sessions, historicalSessions: [], activities: activityRead.activities, activitiesReadStatus: activityRead.status, timezone, planReadStatus: planContext.planReadStatus, scheduleReadStatus: schedule.scheduleReadStatus }));
   } catch (error) {
     reportCalendarSupplementFailure("calendar response projection", error);
     return success(calendarRouteDataSchema.parse({
@@ -500,6 +500,7 @@ async function listCloudCalendarPlanContext(
     const plans = await safelyReadCoaching(() => composition.coaching.listHistory(scope));
     const activePlan = plans.find((plan) => plan.status === "active");
     return {
+      planId: activePlan?.id,
       timezone: activePlan?.timezone ?? "Africa/Johannesburg",
       planReadStatus: activePlan ? "active" as const : "none" as const,
     };

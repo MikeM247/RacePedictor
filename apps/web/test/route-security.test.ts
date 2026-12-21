@@ -156,13 +156,17 @@ test("every current sensitive API handler uses the route-level security wrapper"
   );
   assert.equal(
     routeFiles.length,
-    100,
+    101,
     "route inventory changed; classify every new route explicitly",
   );
 
   for (const routeFile of routeFiles) {
     if (publicRoutes.has(routeFile.href)) continue;
     const source = await readFile(routeFile, "utf8");
+    if (routeFile.href === new URL("coaching/calendar/registrations/route.ts", apiRoot).href) {
+      assert.match(source, /export const GET = withSensitiveRoute\(registrationRequest, \{ cloudHandling: "actor-scoped" \}\)/);
+      assert.match(source, /export const PUT = withSensitiveRoute\(registrationRequest, \{ cloudHandling: "actor-scoped" \}\)/);
+    }
     if (internalRoutes.has(routeFile.href)) {
       assert.match(
         source,

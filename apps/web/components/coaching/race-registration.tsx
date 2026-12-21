@@ -5,6 +5,10 @@ import { parseRaces, reminderDue, validRaceName, validRaceUrl, type Race } from 
 import { useHomeData } from "../dashboard/home-data";
 import "./race-registration.css";
 
+export function raceStatusLabel(registered: boolean) {
+  return registered ? "Registered" : "Planned race";
+}
+
 export function RaceRegistration({ race, today }: { race: Race; today: string }) {
   const { registrations, revoke } = useHomeData();
   const [draft, setDraft] = useState<Race | null>(null);
@@ -15,7 +19,6 @@ export function RaceRegistration({ race, today }: { race: Race; today: string })
   const busy = useRef(false);
   const changed = draft && draft.revision !== race.revision;
   const due = reminderDue(race, today);
-  const status = race.registered ? "Registered" : "Not registered";
 
   function startEditor() {
     setDraft({ ...race, organised: true, raceName: race.raceName ?? (race.organised ? race.title : "") });
@@ -126,7 +129,9 @@ export function RaceRegistration({ race, today }: { race: Race; today: string })
       <h3>{name}</h3>
       {name !== race.title && <p className="race-original">Planned run · {race.title}</p>}
       <header>
-        <strong className="race-state" data-done={race.registered}>{status}</strong>
+        <strong className="race-state" data-done={race.registered}>
+          {race.registered && <span aria-hidden="true">✓ </span>}{raceStatusLabel(race.registered)}
+        </strong>
         <strong className="race-state" data-done={race.paid}>{race.paid ? "Paid" : "Not paid"}</strong>
       </header>
       {race.url ? <a className="race-url" href={race.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">

@@ -1,5 +1,8 @@
 // Shared by the editor, the authenticated API, and the isolated fixture server.
 export type Registration = {
+  organised: boolean;
+  raceName: string | null;
+  paid: boolean;
   registered: boolean;
   url: string | null;
   opensOn: string | null;
@@ -15,7 +18,7 @@ export type Race = Registration & {
 };
 export type RegistrationInput = Registration & Pick<Race, "planId" | "sessionId">;
 export const emptyRegistration: Registration = {
-  registered: false, url: null, opensOn: null, remind: false, revision: 0,
+  organised: true, raceName: null, paid: false, registered: false, url: null, opensOn: null, remind: false, revision: 0,
 };
 
 export function validRaceUrl(value: string) {
@@ -32,10 +35,17 @@ export function validDate(date: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0,10) === date;
 }
 
+export function validRaceName(value: string) {
+  return value.length > 0 && value.length <= 120 && value === value.trim() &&
+    !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
+}
+
 export function registrationInput(value: unknown): RegistrationInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as RegistrationInput;
-  if (Object.keys(v).length !== 7 ||
+  if (Object.keys(v).length !== 10 ||
+    typeof v.organised !== "boolean" || typeof v.paid !== "boolean" ||
+    (v.raceName !== null && (typeof v.raceName !== "string" || !validRaceName(v.raceName))) ||
     typeof v.planId !== "string" || !v.planId || typeof v.sessionId !== "string" || !v.sessionId ||
     typeof v.registered !== "boolean" || typeof v.remind !== "boolean" ||
     !Number.isSafeInteger(v.revision) || v.revision < 0 || v.revision >= 2147483647 ||
@@ -56,7 +66,7 @@ export function parseRaces(value: unknown): Race[] {
 }
 
 export function reminderDue(race: Race, today: string) {
-  return race.remind && !race.registered && race.opensOn !== null && race.opensOn <= today && today <= race.date;
+  return race.organised && race.remind && !race.registered && race.opensOn !== null && race.opensOn <= today && today <= race.date;
 }
 
 type Run = { id: string; kind: string; scheduledDate: string; title: string; distanceMeters?: number };

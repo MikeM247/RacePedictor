@@ -1213,6 +1213,9 @@ model CoachingMemory {
 
 
 model RaceRegistration {
+  organised  Boolean  @default(true)
+  raceName   String?  @db.VarChar(120)
+  paid       Boolean  @default(false)
   userId     String
   athleteId  String
   planId     String

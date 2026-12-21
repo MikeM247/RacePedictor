@@ -129,6 +129,7 @@ test("every current sensitive API handler uses the route-level security wrapper"
     new URL("internal/reconciliation/route.ts", apiRoot).href,
   ]);
   const coachRoutes = new Set([
+    new URL("coaching/memory/route.ts", apiRoot).href,
     new URL("coaching/chat/context/route.ts", apiRoot).href,
     new URL("coaching/chat/conversation/route.ts", apiRoot).href,
     new URL("coaching/chat/conversation/archive/route.ts", apiRoot).href,
@@ -155,7 +156,7 @@ test("every current sensitive API handler uses the route-level security wrapper"
   );
   assert.equal(
     routeFiles.length,
-    99,
+    100,
     "route inventory changed; classify every new route explicitly",
   );
 

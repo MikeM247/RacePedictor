@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { approvalSchema } from "../../../../packages/core/src/contracts/coaching-memory.ts";
+import { readCoachingReview, approveMemory } from "./coaching-memory.ts";
 import { z } from "zod";
 import { athleteScopeFor } from "../../../../packages/core/src/contracts/auth.ts";
 import {
@@ -473,4 +475,18 @@ function stableJson(value: unknown): string {
     return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+export async function handleMemory(security: SensitiveRouteContext, request: Request) {
+  const scope = requireOwnerScope(security);
+  if (request.method === "GET") return success(await readCoachingReview(scope));
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(process.env.AUTH_URL || request.url).origin)
+    throw new ApiHttpError(403, "FORBIDDEN", "Same origin required.");
+  if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
+    throw new ApiHttpError(400, "VALIDATION_ERROR", "Expected JSON.");
+  const input = approvalSchema.safeParse(await readBoundedJson(request));
+  if (!input.success)
+    throw new ApiHttpError(400, "VALIDATION_ERROR", "Review the guidance, reason and scope before approving.");
+  return success(await approveMemory(scope, input.data), 201);
 }

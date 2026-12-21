@@ -16,6 +16,7 @@ import {
   PrismaCoachProgressiveDictationRepository,
   createTrainingPlanGoalContextReader,
 } from "../../../../packages/db/src/cloud/index.js";
+import { readCoachingReview } from "./coaching-memory.ts";
 import { assertServerRuntime } from "./server-runtime.ts";
 
 assertServerRuntime("cloud-read-composition");
@@ -25,6 +26,7 @@ let singleton: ReturnType<typeof buildComposition> | undefined;
 function buildComposition() {
   const prisma = getCloudPrismaClient();
   return Object.freeze({
+    readCoachingReview,
     activities: new PrismaCloudActivityRepository({ prisma }),
     coaching: new PrismaCloudCoachingRepository({ prisma }),
     goalContexts: new PrismaTrainingPlanGoalContextRepository({ prisma }),

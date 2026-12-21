@@ -38,3 +38,27 @@
   margin-inline: auto;
 }
 .shared-dashboard-theme .coach-v2-layout > .shared-mobile-nav { position: absolute; }
+
+/* Match the active page's content edges while the sticky bar spans the viewport. */
+@media (min-width: 1200px) {
+  .shared-dashboard-theme {
+    --dashboard-frame-width: 1596px;
+    --dashboard-gutter: 48px;
+  }
+  .shared-dashboard-theme .option-nine-home { --dashboard-frame-width: 1500px; }
+  .shared-dashboard-theme .coach-v2-layout { --dashboard-gutter: 24px; }
+  .shared-dashboard-theme .coaching-layout--calendar { --calendar-inset: 32px; }
+
+  .shared-dashboard-theme .option-nine-home .app-main,
+  .shared-dashboard-theme .dashboard-layout .dashboard-main {
+    max-width: var(--dashboard-frame-width);
+    padding-inline: var(--dashboard-gutter);
+  }
+  .shared-dashboard-theme .coaching-layout--calendar .dashboard-toolbar,
+  .shared-dashboard-theme .coaching-layout--calendar .coaching-content--calendar {
+    padding-inline: var(--calendar-inset);
+  }
+  .shared-dashboard-theme .shared-topnav {
+    padding-inline: calc(max(0px, (100% - var(--dashboard-frame-width)) / 2) + var(--dashboard-gutter) + var(--calendar-inset, 0px));
+  }
+}

@@ -666,3 +666,9 @@
 .calendar-detail-heading .sync-close { flex:0 0 44px; }
 .calendar-dialog-back { min-height:44px; padding:8px 0; border:0; background:transparent; color:var(--rp-cyan,#65dce6); font:inherit; cursor:pointer; }
 .calendar-dialog-activity { min-width:0; overflow-wrap:anywhere; }
+
+.calendar-run-match { margin-top: 10px; }
+.calendar-run-match strong { color: #79e8cc; }
+.calendar-run-match summary, .calendar-run-match button { cursor: pointer; min-height: 44px; padding-block: 10px; }
+.calendar-run-match summary { color: #91dbf6; }
+.calendar-run-match .button { width: 100%; white-space: normal; overflow-wrap: anywhere; margin-top: 6px; height: auto; }

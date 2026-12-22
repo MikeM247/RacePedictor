@@ -59,14 +59,15 @@ export async function resolveCoachContext(
     occurredAt: String(activity.occurredAt),
     elapsedTimeSeconds: Number(activity.elapsedTimeS ?? 0),
   }));
-  const allSelectionSessions = sessions.map((session) => ({
+  const allSelectionSessions = sessions.map((session, index) => ({
+    completion: allSessions[index].completion,
     id: session.id,
     effectiveDate: session.date,
     kind: session.kind,
     status: session.status,
     startTime: session.startTime,
   }));
-  const apiNextSession = plan?.workouts?.map((workout: any) => toSessionContext({
+  const apiNextSession = plan?.workouts?.filter(workout => !allSessions.some(s => s.id === workout.id && s.completion)).map((workout: any) => toSessionContext({
     ...workout,
     planId: plan!.id,
     effectiveDate: workout.scheduledDate,

@@ -16,7 +16,7 @@ export function CalendarDaySummary({ date, today, planned, recorded, activitiesU
   return <section className="calendar-day-summary" aria-label={`Agenda for ${date}`}>
     <h2><time dateTime={date}>{relativeCalendarLabel(date, today)}</time></h2>
     {planned.map((session) => <article className={`calendar-agenda-entry calendar-agenda-entry--planned${session.kind === "rest" ? " calendar-agenda-entry--rest" : ""}`} key={`session-${session.id}`}>
-      <p className="eyebrow">Planned{session.status === "skipped" ? " · skipped" : session.amendments.length ? " · adjusted" : ""}</p>
+      <p className="eyebrow">{session.completion ? "✓ Completed" : "Planned"}{session.status === "skipped" ? " · skipped" : session.amendments.length ? " · adjusted" : ""}</p>
       <h3>{session.title}</h3>
       {session.kind !== "rest" ? <p className="metadata">{formatSessionTarget(session)}</p> : null}
       <p>{session.purpose || "Purpose not supplied."}</p>

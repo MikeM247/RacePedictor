@@ -27,9 +27,13 @@ export type ReviewFacts = {
   fingerprint: string;
 };
 
+export function sameDayReviewSessions<T extends Pick<ReviewSession, "scheduledDate" | "title">>(date: string, sessions: T[]): T[] {
+  return sessions.filter(session => session.scheduledDate === date && session.title.length > 0);
+}
+
 export function chooseSuggestedSession(activity: ReviewFacts["activity"], sessions: ReviewSession[]): { session: ReviewSession | null; state: ReviewFacts["matchState"] } {
   const localDate = (activity.localOccurredAt ?? activity.occurredAt).slice(0, 10);
-  const candidates = sessions.filter((session) => session.scheduledDate === localDate && session.title.length > 0);
+  const candidates = sameDayReviewSessions(localDate, sessions);
   if (candidates.length === 0) return { session: null, state: "none" };
   if (candidates.length > 1) return { session: null, state: "ambiguous" };
   return { session: candidates[0], state: "suggested" };
@@ -39,9 +43,11 @@ export function buildReviewFacts(input: {
   activity: ReviewFacts["activity"];
   sessions?: ReviewSession[];
   session?: ReviewSession | null;
+  confirmedSessionId?: string;
   extraFingerprint?: unknown;
 }): ReviewFacts {
-  const selected = input.session === undefined
+  const confirmed = input.confirmedSessionId && input.sessions?.find(session => session.id === input.confirmedSessionId);
+  const selected = confirmed ? { session: confirmed, state: "confirmed" as const } : input.session === undefined
     ? chooseSuggestedSession(input.activity, input.sessions ?? [])
     : { session: input.session, state: input.session ? "suggested" as const : "none" as const };
   const limitations = [

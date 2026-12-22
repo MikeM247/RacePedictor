@@ -109,6 +109,7 @@ enum ActivityReviewRequestStatus {
 }
 
 model Activity {
+  runMatch RunSessionMatch?
   pendingRunCheckIns PendingRunCheckIn[]
   coachingMemories CoachingMemory[]
   id                      String                    @id @default(cuid())
@@ -436,6 +437,7 @@ model PendingRunCheckIn {
 }
 
 model AthleteAccess {
+  runMatches RunSessionMatch[]
   pendingRunCheckIns PendingRunCheckIn[]
   raceRegistrations RaceRegistration[]
   coachingMemories CoachingMemory[]
@@ -853,7 +855,25 @@ model DailyWellbeingCheckIn {
   @@map("daily_wellbeing_check_ins")
 }
 
+model RunSessionMatch {
+  id         String   @id @default(cuid())
+  userId     String
+  athleteId  String
+  activityId String
+  planId     String
+  sessionId  String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  owner      AthleteAccess @relation(fields: [userId, athleteId], references: [userId, athleteId], onDelete: Cascade)
+  activity   Activity @relation(fields: [activityId, athleteId], references: [id, athleteId], onDelete: Cascade)
+  plan       TrainingPlanProjection @relation(fields: [athleteId, planId], references: [athleteId, planId], onDelete: Cascade)
+
+  @@unique([activityId, athleteId])
+  @@unique([athleteId, planId, sessionId])
+  @@map("run_session_matches")
+}
+
 model TrainingPlanProjection {
+  runMatches RunSessionMatch[]
   raceRegistrations RaceRegistration[]
   coachingMemories CoachingMemory[]
   id          String   @id @default(cuid())

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { formatActivityDate, formatDistance, formatDuration, formatPace } from "../../lib/activity-formatters";
-import { runInbox, type RunDecision, type RunInbox } from "../../lib/run-check-in";
+import { runInbox, type RunDecision, type RunInbox, type WorkoutMatch } from "../../lib/run-check-in";
 import { NativeModal } from "../coaching/native-modal";
 import { useDashboardFeatures } from "./dashboard-feature-context";
 import "./run-check-in.css";
 
-const changes = ["activity-sync-complete", "activities-changed", "run-check-in-changed"];
+const changes = ["run-match-changed", "activity-sync-complete", "activities-changed", "run-check-in-changed"];
 const otherDialog = 'dialog[open]:not(.run-check), [role="dialog"], [role="alertdialog"], [aria-modal="true"]';
 
 function interrupted() {
@@ -94,14 +94,14 @@ export function RunCheckIn({ scope }: { scope: string }) {
         if (!controller.signal.aborted) retry = window.setTimeout(() => void refresh(reconcile), 15000);
       }
     };
-    function changed(event: Event) { void refresh(event.type === "run-check-in-changed"); }
+    function changed(event: Event) { void refresh(event.type === "run-check-in-changed" || event.type === "run-match-changed"); }
     function resume() {
       if (document.hidden) return;
       later.current = false;
       void refresh(true);
     }
     function back() { if (active.current) postpone(); }
-    if (bus) bus.onmessage = e => { if (changes.includes(e.data)) void refresh(e.data === "run-check-in-changed"); };
+    if (bus) bus.onmessage = e => { if (changes.includes(e.data)) void refresh(e.data === "run-check-in-changed" || e.data === "run-match-changed"); };
     changes.forEach(name => window.addEventListener(name, changed));
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("popstate", back);
@@ -138,11 +138,16 @@ export function RunCheckIn({ scope }: { scope: string }) {
       const next = result ?? await request();
       if (!next) throw new Error();
       channel.current?.postMessage("run-check-in-changed");
+      if (decision.action === "save" && decision.match) window.dispatchEvent(new Event("run-match-changed"));
       if (!active.current || later.current) return;
-      if (next.run?.id === decision.activityId) throw new Error();
+      if (next.run?.id === decision.activityId) {
+        setInbox(next);
+        setError("The workout changed. Review the options and try again.");
+        return;
+      }
       active.current = next.run?.id ?? null;
       setInbox(next);
-      if (!next.run) setNotice(!result ? "Already reviewed." : decision.action === "save" ? "Feedback saved to your journal." : "Run dismissed.");
+      if (!next.run) setNotice(!result ? "Already reviewed." : decision.action === "save" ? decision.match ? "Workout completed." : "Feedback saved to your journal." : "Run dismissed.");
     } catch {
       setError("Couldn’t confirm this check-in. Please try again.");
     } finally {
@@ -162,6 +167,10 @@ function RunDialog({ run, remaining, busy, error, decide, postpone }: {
 }) {
   const close = useRef<HTMLButtonElement>(null);
   const later = useRef<HTMLButtonElement>(null);
+  const [choice, setChoice] = useState<WorkoutMatch | "none">();
+  const selected = choice && choice !== "none" && run.candidates.find(c =>
+    c.planId === choice.planId && c.sessionId === choice.sessionId && c.date === choice.date && c.revision === choice.revision);
+  const match = selected ? choice : undefined;
   const [effort, setEffort] = useState<number>();
   const [notes, setNotes] = useState("");
   const { coachAvailable } = useDashboardFeatures();
@@ -183,11 +192,24 @@ function RunDialog({ run, remaining, busy, error, decide, postpone }: {
           if (event.key === "Tab" && event.shiftKey) { event.preventDefault(); later.current?.focus(); }
         }}>×</button>
     </header>
-    <dl>
-      <div><dt>Distance</dt><dd>{formatDistance(run.distanceM)}</dd></div>
+    <dl aria-label="Recorded run">
+      <div><dt>Recorded</dt><dd>{formatDistance(run.distanceM)}</dd></div>
       <div><dt>Duration</dt><dd>{formatDuration(run.elapsedTimeS)}</dd></div>
       <div><dt>Avg. pace</dt><dd>{formatPace(run.avgPaceSecPerKm)}</dd></div>
     </dl>
+    {run.candidates.length > 0 && <fieldset className="run-match" disabled={busy}>
+      <legend>{run.candidates.length === 1 ? "Did you complete this workout?" : "Which workout did you complete?"}</legend>
+      {run.candidates.map(({ planId, sessionId, revision, date, title, startTime, durationMinutes, distanceMeters, intensityRpe }) =>
+        <label key={sessionId}>
+          <input type="radio" name="workout" checked={match?.sessionId === sessionId}
+            onChange={() => setChoice({ planId, sessionId, date, revision })} />
+          <span><strong>{title}</strong>
+            Planned · {[startTime, distanceMeters && formatDistance(distanceMeters), durationMinutes && durationMinutes + " min",
+              intensityRpe && "RPE " + intensityRpe].filter(Boolean).join(" · ")}
+          </span>
+        </label>)}
+      <label><input type="radio" name="workout" checked={choice === "none"} onChange={() => setChoice("none")} />No match</label>
+    </fieldset>}
     <fieldset disabled={busy}>
       <legend>How hard did it feel?</legend>
       <p>Rate of perceived exertion (RPE) · Optional</p>
@@ -207,9 +229,11 @@ function RunDialog({ run, remaining, busy, error, decide, postpone }: {
     </button>}
     {error && <p role="alert">{error}</p>}
     <footer>
-      <button type="button" className="run-save" disabled={busy || (!effort && !trimmed)}
-        onClick={() => decide({ activityId: run.id, action: "save", overallRpe: effort, contextNotes: trimmed || undefined })}>
-        {busy ? "Saving…" : remaining > 1 ? "Save & next" : "Save feedback"}
+      <button type="button" className="run-save" disabled={busy || (!effort && !trimmed && !match && choice !== "none")}
+        onClick={() => decide(!match && !effort && !trimmed ? { activityId: run.id, action: "dismiss" }
+          : { activityId: run.id, action: "save", match, overallRpe: effort, contextNotes: trimmed || undefined })}>
+        {busy ? "Saving…" : match ? (remaining > 1 ? "Confirm & next" : "Confirm workout") :
+          !effort && !trimmed && choice === "none" ? "Continue without match" : remaining > 1 ? "Save & next" : "Save feedback"}
       </button>
       <button type="button" disabled={busy} onClick={() => decide({ activityId: run.id, action: "dismiss" })}>Dismiss run</button>
       <button type="button" ref={later} disabled={busy} onClick={postpone}
@@ -217,6 +241,6 @@ function RunDialog({ run, remaining, busy, error, decide, postpone }: {
           if (event.key === "Tab" && !event.shiftKey) { event.preventDefault(); close.current?.focus(); }
         }}>Later</button>
     </footer>
-    <p className="run-help">Later brings this run back next time. Dismiss skips it for good.</p>
+    <p className="run-help">Later asks again next time. Dismiss skips without saving.</p>
   </NativeModal>;
 }

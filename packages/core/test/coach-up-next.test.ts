@@ -44,3 +44,19 @@ test("rest and skipped sessions are excluded from future workout selection", () 
   assert.equal(result.kind, "selected");
   if (result.kind === "selected") assert.equal(result.session.id, "run");
 });
+
+test("a confirmed activity cannot advance a second run on the same date", () => {
+  const today = "2026-12-22";
+  const completed = { ...session("easy", today), completion: { activityId: "actual" } };
+  const remaining = session("second", today);
+  const next = session("next", "2026-12-24");
+  const input = {
+    today, timezone: "Africa/Johannesburg", activitiesAvailable: true,
+    sessions: [completed, remaining, next],
+    activities: [{ id: "actual", localDate: today, sport: "run", elapsedTimeSeconds: 3826 }],
+  };
+  assert.deepEqual(resolveCoachUpNext({ ...input, todaySessions: [completed, remaining] }),
+    { kind: "selected", session: remaining, advancedByRecordedRun: true });
+  assert.deepEqual(resolveCoachUpNext({ ...input, todaySessions: [completed] }),
+    { kind: "selected", session: next, advancedByRecordedRun: true });
+});

@@ -29,6 +29,7 @@ export function nextRunningSession(
     | "kind"
     | "effectiveDate"
     | "startTime"
+    | "completion"
     | "status"
     | "durationMinutes"
     | "distanceMeters"
@@ -39,7 +40,7 @@ export function nextRunningSession(
   const next = sessions
     .filter(
       (s) =>
-        s.kind === "run" && s.status !== "skipped" && s.effectiveDate >= today,
+        s.kind === "run" && !s.completion && s.status !== "skipped" && s.effectiveDate >= today,
     )
     .sort(
       (a, b) =>

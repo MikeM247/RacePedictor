@@ -75,6 +75,11 @@ export class CalendarCache {
   private resources() { return [this.plan, this.context, ...this.months.values()]; }
   ensure() { this.resources().forEach((resource) => resource.ensure()); }
   invalidate() { this.resources().forEach((resource) => resource.invalidate()); }
+  refreshMatches() {
+    // Refresh the most recently viewed month, mark other visits stale.
+    const last = Array.from(this.months.values()).at(-1);
+    this.months.forEach(resource => resource === last ? resource.refreshCached() : resource.invalidate());
+  }
   clear() {
     this.view = undefined;
     this.resources().forEach((resource) => resource.clear());

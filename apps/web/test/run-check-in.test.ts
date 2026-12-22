@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Prisma } from "@prisma/client";
+import { trainingPlanSchema } from "../../../packages/core/src/contracts/coaching.ts";
 import { athleteScopeFor, buildActorContext } from "../../../packages/core/src/contracts/auth.ts";
 import { runDecision } from "../lib/run-check-in.ts";
 import { checkInTransaction, runCheckInRequest } from "../lib/server/run-check-in.ts";
@@ -71,4 +72,59 @@ test("Coach can reflect on an owner-scoped older run beyond the first page, neve
   assert.equal(context.latestActivity?.id, "older");
   assert.equal(context.recentActivities[0].id, "newest");
   await assert.rejects(resolveCoachContext(composition, scope, { ...input, selectedRecord: { ...selectedRecord, id: "foreign" } }), CoachContextRecordNotFoundError);
+});
+
+test("confirming the effective workout needs no RPE or notes and cannot be smuggled into dismissal", () => {
+  const match = { planId: "plan", sessionId: "easy", date: "2026-12-22", revision: 3 };
+  const input = { action: "save", activityId: "run", match };
+  assert.deepEqual(runDecision.parse(input), input);
+  assert.equal(runDecision.safeParse({ ...input, action: "dismiss" }).success, false);
+  assert.equal(runDecision.safeParse({ ...input, match: { ...match, revision: 0 } }).success, false);
+  assert.equal(runDecision.safeParse({ ...input, match: { ...match, userId: "other" } }).success, false);
+  assert.equal(runDecision.safeParse({ action: "unlink", activityId: "run" }).success, false);
+});
+
+test("check-ins use the effective local day and recheck changes before accepting a match", async () => {
+  const plan = trainingPlanSchema.parse({
+    id: "plan", athleteId: scope.athleteId, goalId: "goal", goalRevision: 1, routineRevision: 1,
+    version: 1, revision: 1, startsOn: "2026-12-21", endsOn: "2026-12-27", timezone: "Africa/Johannesburg",
+    weeklyStructure: [{ weekStartsOn: "2026-12-21", focus: "Base", sessionIds: ["easy"] }],
+    workouts: [{ id: "easy", kind: "run", scheduledDate: "2026-12-23", title: "Supporting run",
+      purpose: "Aerobic base", prescription: "Run easily.", cautions: [], durationMinutes: 64, distanceMeters: 8000 }],
+    contextArtifactId: "context", createdAt: "2026-12-19T08:00:00.000Z",
+    approval: { goalRationale: "Base", rationale: "Base", summary: "Base", assumptions: [], cautions: [],
+      sourceHistoryFingerprint: "a".repeat(64), contentHash: "b".repeat(64) },
+    status: "active", activatedAt: "2026-12-20T09:00:00.000Z", activatedBy: "user",
+  });
+  if (plan.status !== "active") throw new Error("Expected active plan");
+  const date = "2026-12-22";
+  const activity = { id: "actual", occurredAt: new Date("2026-12-21T22:15:00Z"), title: "Morning Run",
+    localOccurredAt: null, distanceM: 8100, elapsedTimeS: 3826, avgPaceSecPerKm: 472 };
+  const row = { planId: plan.id, sessionId: "easy", prescribedSession: plan.workouts[0],
+    effectiveSession: { ...plan.workouts[0], scheduledDate: date }, status: "upcoming", revision: 2 };
+  const links: object[] = [];
+  const db = {
+    athleteAccess: { findFirst: async () => ({ id: "access" }) },
+    activity: { findFirst: async () => activity },
+    pendingRunCheckIn: { findFirst: async () => ({ activity }), count: async () => 1 },
+    trainingPlanProjection: { findMany: async () => [{ athleteId: plan.athleteId, planId: plan.id,
+      planVersion: 1, planStatus: "active", active: true, contentHash: plan.approval.contentHash, plan }] },
+    calendarSessionProjection: { findMany: async () => [row] },
+    runSessionMatch: { findFirst: async () => null, findMany: async () => links, deleteMany: async () => ({}),
+      create: async ({ data }: { data: object }) => links.push(data) },
+  } as unknown as Prisma.TransactionClient;
+  const pending = await checkInTransaction(db, scope);
+  assert.ok("run" in pending);
+  assert.deepEqual(pending.run?.candidates.map(s => [s.date, s.distanceMeters]), [[date, 8000]]);
+  assert.equal(links.length, 0);
+  const match = { planId: plan.id, sessionId: "easy", date, revision: 2 };
+  const decision = { action: "link", activityId: activity.id, match } as const;
+  row.revision++;
+  await assert.rejects(checkInTransaction(db, scope, decision), { status: 409 });
+  match.revision++;
+  row.status = "skipped";
+  await assert.rejects(checkInTransaction(db, scope, decision), { status: 409 });
+  row.status = "upcoming";
+  await checkInTransaction(db, scope, decision);
+  assert.deepEqual(links, [{ userId: actor.userId, athleteId: scope.athleteId, activityId: activity.id, planId: plan.id, sessionId: "easy" }]);
 });

@@ -75,3 +75,21 @@ test("a partial training outage retains only unavailable cards and authoritative
   await settle();
   assert.deepEqual(resource.snapshot().data?.summary.lastRun, empty);
 });
+
+test("Home advances only explicitly matched sessions and retains an outstanding same-day run", async () => {
+  const { nextRunningSession } = await import("../lib/server/home-training.ts");
+  const today = "2026-12-22";
+  const easy = { id: "easy", title: "Easy supporting run", kind: "run", effectiveDate: today,
+    durationMinutes: 64, distanceMeters: 8000, intensityRpe: 3, status: "upcoming" } as const;
+  const completed = { ...easy, completion: { id: "match", activityId: "actual" } };
+  const other = { ...easy, id: "second", startTime: "17:00" };
+  const next = { ...easy, id: "progression", effectiveDate: "2026-12-24" };
+  const selected = (runs: Parameters<typeof nextRunningSession>[0]) => {
+    const result = nextRunningSession(runs, today);
+    return result.status === "ready" ? result.item.id : result.status;
+  };
+  assert.equal(selected([easy, next]), "easy");
+  assert.equal(selected([completed, next]), "progression");
+  assert.equal(selected([completed, next, other]), "second");
+  assert.equal(selected([completed]), "empty");
+});

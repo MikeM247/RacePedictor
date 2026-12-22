@@ -1,4 +1,5 @@
 export type CalendarSessionView = {
+  completion?: { id: string; activityId: string };
   id: string;
   title: string;
   kind: string;
@@ -214,7 +215,10 @@ export function normalizeCalendarSessions(payload: unknown): CalendarSessionView
         }];
       })
       : [];
+    const link = item.completion as Record<string, unknown> | undefined;
     return [{
+      ...(status === "upcoming" && typeof link?.id === "string" && typeof link.activityId === "string"
+        ? { completion: { id: link.id, activityId: link.activityId } } : {}),
       id,
       title: String(item.title ?? "Training session"),
       kind: String(item.kind ?? item.sessionType ?? "run"),

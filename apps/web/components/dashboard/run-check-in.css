@@ -55,3 +55,25 @@ dialog.run-check::backdrop { background: #030b14b8; backdrop-filter: blur(4px); 
   .run-check dl div + div { padding-left: 6px; }
   .run-check .effort-labels { font-size: 11px; }
 }
+.run-check .run-match label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid #416071;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 400;
+}
+.run-check .run-match label:has(:checked) { border-color: var(--run-accent); background: #123b40; }
+.run-check .run-match input { margin: 0; flex: 0 0 18px; width: 18px; height: 18px; accent-color: var(--run-accent); }
+.run-check .run-match span { margin: 0; overflow-wrap: anywhere; }
+.run-check .run-match strong { display: block; color: #f3f8fb; font-size: 15px; }
+@media (max-width: 430px) {
+  .run-check:has(.run-match) dl { margin: 10px 0; padding: 8px 0; }
+  .run-check:has(.run-match) fieldset { margin-bottom: 10px; }
+  .run-check:has(.run-match) footer { margin-top: 0; }
+}

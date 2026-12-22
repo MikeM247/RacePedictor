@@ -587,14 +587,13 @@ export async function handleCloudToday(
     from: plan.startsOn,
     to: plan.endsOn,
   }));
-  const effectivePlan = {
-    ...plan,
-    workouts: allSessions.map(toEffectiveWorkout),
-  };
-  const projected = projectCloudToday({ athleteId: scope.athleteId, plan: effectivePlan, date: parsed.data.date, generatedAt: now() });
+  const projected = projectCloudToday({
+    athleteId: scope.athleteId, plan, effectiveWorkouts: allSessions.map(toEffectiveWorkout),
+    date: parsed.data.date, generatedAt: now(),
+  });
   const effectiveSession = allSessions.find((session: { effectiveDate: string }) => session.effectiveDate === projected.date) ?? null;
   const nextWorkout = allSessions
-    .filter((session: CloudCalendarSession) => session.effectiveDate > projected.date && session.kind !== "rest" && session.status !== "skipped")
+    .filter((session: CloudCalendarSession) => session.effectiveDate > projected.date && !session.completion && session.kind !== "rest" && session.status !== "skipped")
     .sort((left: CloudCalendarSession, right: CloudCalendarSession) => left.effectiveDate.localeCompare(right.effectiveDate) || left.id.localeCompare(right.id))[0];
   const scheduleKind = !effectiveSession
     ? "unscheduled" as const
@@ -615,7 +614,7 @@ export async function handleCloudToday(
     nextWorkout: nextWorkout ? toEffectiveWorkout(nextWorkout) : null,
     state,
     status: state,
-    message: state === "skipped"
+    message: effectiveSession.completion ? "You confirmed that this workout was completed." : state === "skipped"
       ? `${effectiveSession.title} is explicitly skipped. Its approved prescription remains unchanged.`
       : effectiveSession.amendments.length > 0
         ? "Follow the latest athlete-approved effective session; the approved source prescription remains available for review."

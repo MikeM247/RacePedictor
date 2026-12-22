@@ -782,6 +782,7 @@ export const weeklyRoutineUpdateRequestSchema = z.object({
 export const weeklyRoutineRouteDataSchema = z.object({ routine: weeklyRoutineSchema.nullable() }).strict();
 
 export const calendarSessionSchema = z.object({
+  completion: z.object({ id: idSchema, activityId: idSchema }).strict().optional(),
   id: idSchema,
   kind: workoutKindSchema,
   scheduledDate: dateSchema,

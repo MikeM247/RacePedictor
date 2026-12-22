@@ -4,6 +4,7 @@ export type CoachSessionCandidate = {
   kind: string;
   status: string;
   startTime?: string | null;
+  completion?: { activityId: string };
 };
 
 export type CoachActivityCandidate = {
@@ -25,11 +26,15 @@ export function resolveCoachUpNext(input: {
   apiNextSession?: CoachSessionCandidate | null;
   now?: Date;
 }): { kind: "selected"; session: CoachSessionCandidate; advancedByRecordedRun: boolean } | { kind: "ambiguous"; candidates: CoachSessionCandidate[] } | { kind: "none" } {
+  // Explicitly confirmed sessions supersede inference. A linked activity
+  // cannot also advance a second run on the same day.
+  const confirmed = new Set(input.todaySessions.flatMap(session => session.completion ? [session.completion.activityId] : []));
   const todaySessions = input.todaySessions.filter((candidate) =>
+    !candidate.completion &&
     candidate.effectiveDate === input.today && candidate.kind !== "rest" && candidate.status !== "skipped",
   );
   const todayRuns = input.activities.filter((activity) => {
-    if (activity.localDate !== input.today || !["run", "trail_run", "treadmill_run"].includes(activity.sport)) return false;
+    if (confirmed.has(activity.id) || activity.localDate !== input.today || !["run", "trail_run", "treadmill_run"].includes(activity.sport)) return false;
     if (!activity.occurredAt) return true;
     return Date.parse(activity.occurredAt) <= (input.now ?? new Date()).valueOf();
   });
@@ -56,7 +61,7 @@ export function resolveCoachUpNext(input: {
     && runSessions.length === 1
     && !(runSessions[0].startTime && latestRunFinish && runSessions[0].startTime > latestRunFinish);
   const laterSessions = input.sessions.filter((candidate) =>
-    candidate.effectiveDate > input.today && candidate.kind !== "rest" && candidate.status !== "skipped",
+    !candidate.completion && candidate.effectiveDate > input.today && candidate.kind !== "rest" && candidate.status !== "skipped",
   );
   const selected = advancedByRecordedRun
     ? laterSessions[0] ?? input.apiNextSession ?? null
@@ -64,7 +69,7 @@ export function resolveCoachUpNext(input: {
       ? laterToday[0] ?? (laterToday.length === 0 ? laterSessions[0] ?? input.apiNextSession ?? null : null)
       : input.activitiesAvailable ? todaySessions[0] ?? laterSessions[0] ?? input.apiNextSession ?? null
         : todaySessions[0] ?? laterSessions[0] ?? input.apiNextSession ?? null;
-  return selected ? { kind: "selected", session: selected, advancedByRecordedRun } : { kind: "none" };
+  return selected ? { kind: "selected", session: selected, advancedByRecordedRun: advancedByRecordedRun || confirmed.size > 0 } : { kind: "none" };
 }
 
 function localClock(value: string, timezone: string) {

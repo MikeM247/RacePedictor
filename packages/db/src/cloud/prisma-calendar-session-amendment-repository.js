@@ -23,6 +23,28 @@ export class CalendarSessionAmendmentError extends Error {
   }
 }
 
+// Shared by Calendar, Home and the check-in's transaction. Completion is an
+// overlay. It must never change the prescription, amendments or planned totals.
+export async function readEffectiveSessions(db, scope, plan, { from, to, forMatching = false }) {
+  const athleteId = assertAthleteScope(scope);
+  if (plan.athleteId !== athleteId) throw new CalendarSessionAmendmentError("INCONSISTENT_PROJECTION", "Plan scope changed");
+  const where = { athleteId, planId: plan.id };
+  const [rows, matches] = await Promise.all([
+    db.calendarSessionProjection.findMany({
+      where, orderBy: [{ sessionId: "asc" }], include: { amendments: { orderBy: [{ revision: "asc" }] } },
+    }),
+    db.runSessionMatch?.findMany({
+      where: { ...where, activity: { deletedAt: null, sport: { in: ["run", "trail_run", "treadmill_run"] } } },
+      select: { sessionId: true, id: true, activityId: true },
+    }) ?? [],
+  ]);
+  const completed = new Map(matches.map(({ sessionId, ...link }) => [sessionId, link]));
+  return fallbackSessions(plan, rows, forMatching)
+    .filter(session => session.effectiveDate >= from && session.effectiveDate <= to)
+    .map(session => completed.has(session.id) && session.status === "upcoming" && session.kind === "run"
+      ? { ...session, completion: completed.get(session.id) } : session);
+}
+
 export class PrismaCalendarSessionAmendmentRepository {
   #prisma;
   #now;
@@ -44,13 +66,7 @@ export class PrismaCalendarSessionAmendmentRepository {
       const active = await activeProjection(this.#prisma, athleteId);
       if (!active) return [];
       const plan = safePlan(active, athleteId);
-      const rows = await this.#prisma.calendarSessionProjection.findMany({
-        where: { athleteId, planId: plan.id },
-        orderBy: [{ sessionId: "asc" }],
-        include: { amendments: { orderBy: [{ revision: "asc" }] } },
-      });
-      const projected = fallbackSessions(plan, rows);
-      return projected.filter((session) => session.effectiveDate >= from && session.effectiveDate <= to);
+      return await readEffectiveSessions(this.#prisma, scope, plan, { from, to });
     } catch (error) {
       if (!(error instanceof CalendarSessionAmendmentError)) reportProjectionReadFailure("calendar", error);
       throw error;
@@ -194,6 +210,9 @@ export class PrismaCalendarSessionAmendmentRepository {
             "Only a past session can be marked skipped; all other changes require a future active-plan session",
           );
         }
+        if (request.operation === "skip" && await transaction.runSessionMatch?.findFirst({
+          where: { athleteId, planId: plan.id, sessionId: normalizedSessionId, activity: { deletedAt: null } },
+        })) throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "Undo the run match before marking a session skipped.");
         const changed = applyOperation({ plan, current, status: row.status, request, localToday });
         const revision = row.revision + 1;
         const requestedAt = this.#now();
@@ -394,18 +413,21 @@ function projectReviewAmendment(row) {
   return { ...amendment, actorKind: row.actorKind };
 }
 
-function fallbackSessions(plan, rows) {
+function fallbackSessions(plan, rows, forMatching = false) {
   const byId = new Map(rows.map((row) => [row.sessionId, row]));
   return plan.workouts.map((workout) => {
     const row = byId.get(workout.id);
     if (!row) return fallbackSession(plan, workout);
     try {
-      return projectSession(row);
+      const session = projectSession(row);
+      if (forMatching && session.id !== workout.id) return null;
+      return session;
     } catch (error) {
       reportProjectionReadFailure("calendar-session", error);
-      return fallbackSession(plan, workout);
+      // A malformed amendment may have moved or skipped the original session.
+      return forMatching ? null : fallbackSession(plan, workout);
     }
-  });
+  }).filter(Boolean);
 }
 
 function fallbackSession(plan, workout) {

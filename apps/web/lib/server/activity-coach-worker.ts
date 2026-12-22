@@ -54,9 +54,10 @@ export async function runCloudCoachFeedbackBatch({ athleteId, activityId = null,
       const localDate = (coachActivity.localOccurredAt ?? coachActivity.occurredAt).slice(0, 10);
       const plan = await coaching.getActivePlan(scope);
       const sessions = plan ? await calendar.listActiveCalendar(scope, { from: localDate, to: localDate }) : [];
-      const candidates = sessions.filter((session) => session.kind !== "rest" && session.status !== "skipped");
+      const candidates = sessions.filter((session) => session.kind !== "rest" && session.status !== "skipped" && (!session.completion || session.completion.activityId === item.activityId));
       const facts = buildReviewFacts({
         activity: coachActivity,
+        confirmedSessionId: candidates.find(session => session.completion?.activityId === item.activityId)?.id,
         sessions: candidates.map((session) => ({
           id: session.id,
           planId: plan?.id ?? "active-plan",

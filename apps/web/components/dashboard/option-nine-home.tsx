@@ -350,7 +350,7 @@ export function OptionNineHome({
       if(focused instanceof HTMLElement && focused!==document.body && focused!==document.documentElement && focused.matches("a,button,input,textarea,select,[role=button],[contenteditable=true],[tabindex]:not([tabindex='-1'])"))return;
       if (!active || Date.now() < cache.nextReview) return;
       cache.nextReview = Date.now() + 30_000;
-      try { const response=await fetch("/api/v1/coaching/milestones/reviews",{cache:"no-store"}); if(!response.ok)return; const data=(await response.json()).data; if (data.candidates?.length) cache.nextReview = 0; if(!active)return; setReviewQueue((current)=>current.length?current:data.candidates); }
+      try { const response=await fetch("/api/v1/coaching/milestones/reviews",{cache:"no-store"}); if(!response.ok)return; const data=(await response.json()).data; if (data.candidates?.length) cache.nextReview = 0; if(!active || document.querySelector("dialog[open]"))return; setReviewQueue((current)=>current.length?current:data.candidates); }
       catch { /* keep Home usable when review checks are unavailable */ }
     };
     void check(); const refresh=()=>void check(); const timer=window.setInterval(refresh,30_000);

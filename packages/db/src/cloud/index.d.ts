@@ -269,7 +269,10 @@ export class CalendarSessionAmendmentError extends Error {
   constructor(code: CalendarSessionAmendmentError["code"], message: string);
 }
 
+export function readEffectiveSessions(db: unknown, scope: AthleteScope, plan: TrainingPlan, range: { from: string; to: string; forMatching?: boolean }): Promise<CloudCalendarSession[]>;
+
 export interface CloudCalendarSession {
+  completion?: { id: string; activityId: string };
   id: string;
   kind: "run" | "strength" | "cross_train" | "rest";
   scheduledDate: string;

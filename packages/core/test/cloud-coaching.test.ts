@@ -61,3 +61,12 @@ test("cloud coaching rejects an invalid or foreign-shaped plan before projection
     to: "2026-08-16",
   }));
 });
+
+test("effective sessions may share a day without replacing the approved plan", () => {
+  const date = "2026-08-11";
+  const effectiveWorkouts = plan.workouts.map(s => ({ ...s, scheduledDate: date }));
+  const result = projectCloudToday({ athleteId: plan.athleteId, plan, date, effectiveWorkouts });
+  assert.equal(result.session?.id, "run-1");
+  assert.equal(plan.workouts[0].scheduledDate, "2026-08-10");
+  assert.equal(trainingPlanSchema.safeParse({ ...plan, workouts: effectiveWorkouts }).success, false);
+});

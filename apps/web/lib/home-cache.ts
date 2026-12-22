@@ -45,8 +45,15 @@ export class HomeResource<T> {
     this.ensure();
   };
 
-  ensure = () => {
-    if (!this.listeners.size || this.pending || Date.now() < this.freshUntil) return;
+  // A confirmed match changes Home even when Calendar is the mounted route.
+  refreshCached() {
+    this.cancel();
+    this.freshUntil = 0;
+    this.ensure(this.value.data !== null);
+  }
+
+  ensure = (includeCached = false) => {
+    if ((!includeCached && !this.listeners.size) || this.pending || Date.now() < this.freshUntil) return;
     const controller = new AbortController();
     this.pending = controller;
     void this.read(controller.signal, this.value.data).then((data) => {

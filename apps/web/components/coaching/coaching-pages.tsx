@@ -38,6 +38,7 @@ import "../activities/activities.css";
 import "./coaching-ui.css";
 import { ActivePlanOverview } from "./active-plan-overview";
 import { DailyWellbeingHistory } from "./daily-wellbeing-history";
+import { CalendarRunMatch } from "./calendar-run-match";
 import { RaceRegistration, raceStatusLabel } from "./race-registration";
 import { emptyRegistration, reminderDue } from "../../lib/race-registration";
 import { CalendarDaySummary } from "./calendar-day-summary";
@@ -1363,8 +1364,8 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   function renderSessionCard(session: CalendarSessionView, includeId = true) {
     const isToday = session.effectiveDate === today;
     const verifiedOverlay = !session.warnings.some((warning) => /projection.*unavailable|approved plan source/i.test(warning));
-    const isFuture = verifiedOverlay && canAmendFutureSession(session, today);
-    const canRecordPastSkip = verifiedOverlay && canRecordPastSessionSkip(session, today);
+    const isFuture = !session.completion && verifiedOverlay && canAmendFutureSession(session, today);
+    const canRecordPastSkip = !session.completion && verifiedOverlay && canRecordPastSessionSkip(session, today);
     const original = session.original;
     const originalTarget = [
       original.distanceMeters ? `${Number((original.distanceMeters / 1000).toFixed(2))} km` : null,
@@ -1372,7 +1373,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       original.intensityRpe ? `RPE ${original.intensityRpe}` : null,
     ].filter(Boolean).join(" · ") || "Follow the approved prescription";
     return <article className={`session-card${isToday ? " session-card--today" : ""}`} id={includeId ? `session-${session.id}` : undefined} tabIndex={-1} key={session.id}>
-      <div className="session-card-top"><div><p className="eyebrow">{session.kind.replace("_", " ")} · {session.status}</p>{isToday ? <span className="today-marker">Today</span> : null}</div><time dateTime={session.effectiveDate}>{formatCoachingDate(session.effectiveDate)}</time></div>
+      <div className="session-card-top"><div><p className="eyebrow">{session.kind.replace("_", " ")} · {session.completion ? "Completed" : session.status}</p>{isToday ? <span className="today-marker">Today</span> : null}</div><time dateTime={session.effectiveDate}>{formatCoachingDate(session.effectiveDate)}</time></div>
       <h3>{session.title}</h3><p><strong>Current purpose:</strong> {session.purpose}</p>
       <p className="session-prescription"><strong>Current prescription:</strong> {session.prescription}</p>
       <p><strong>Current target:</strong> {formatSessionTarget(session)}</p>
@@ -1406,6 +1407,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const inMonth = date.startsWith(`${month}-`);
     const primarySession = daySessions[0];
     const dayRaces = daySessions.map(matchingRace).filter(r => r !== undefined).filter(r => r.organised);
+    const completed = daySessions.filter(s => s.completion).map(s => s.title).join(", ");
     const raceLabel = dayRaces.map(r => (r.raceName ?? r.title) + " · " + raceStatusLabel(r.registered) + (r.paid ? " · Paid" : " · Not paid")).join(", ");
     const allRegistered = dayRaces.every(r => r.registered);
     const openDay = (event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -1427,15 +1429,15 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const recordedCompact = compactActivity ? compactCalendarMetric(compactActivity.distanceMeters, compactActivity.elapsedTimeSeconds) : "";
     const metricLabel = compactCalendar ? `${primarySession ? `; planned ${plannedCompact}${primarySession.status === "skipped" ? ", skipped" : ""}` : ""}${compactActivity ? `; recorded ${recordedCompact}` : ""}` : "";
     return <div className="calendar-day-cell" key={date}>
-      <button id={`calendar-day-${date}`} className={`calendar-day${isToday ? " calendar-day--today" : ""}${inMonth ? "" : " calendar-day--outside"}`} type="button" onClick={openDay} aria-pressed={selectedDate === date} aria-current={isToday ? "date" : undefined} aria-haspopup="dialog" aria-label={`Select ${formatCoachingDate(date, "UTC")}${isToday ? ", today" : ""}; ${daySessions.length} planned, ${dayActivities.length} recorded${metricLabel}${raceLabel ? "; " + raceLabel : ""}`}>
+      <button id={`calendar-day-${date}`} className={`calendar-day${isToday ? " calendar-day--today" : ""}${inMonth ? "" : " calendar-day--outside"}`} type="button" onClick={openDay} aria-pressed={selectedDate === date} aria-current={isToday ? "date" : undefined} aria-haspopup="dialog" aria-label={`Select ${formatCoachingDate(date, "UTC")}${isToday ? ", today" : ""}; ${daySessions.length} planned, ${dayActivities.length} recorded${metricLabel}${completed ? "; Completed " + completed : ""}${raceLabel ? "; " + raceLabel : ""}`}>
         <span className="calendar-day-heading"><time dateTime={date}>{Number(date.slice(-2))}</time>{isToday ? <span className="today-marker">Today</span> : null}
           {raceLabel && <span className="race-symbol" title={raceLabel} aria-hidden="true" data-done={allRegistered}>{allRegistered ? "✓" : "○"}</span>}</span>
         <span className="calendar-day-entries calendar-day-entries--full">
-          {primarySession ? <span className={`calendar-entry calendar-entry--planned${primarySession.kind === "rest" ? " calendar-entry--rest" : ""}`}><b>PLANNED</b><strong>{plannedLabel}</strong>{plannedMetrics ? <small>{plannedMetrics}</small> : null}</span> : null}
+          {primarySession ? <span className={`calendar-entry calendar-entry--planned${primarySession.kind === "rest" ? " calendar-entry--rest" : ""}`}><b>{primarySession.completion ? "✓ COMPLETED" : "PLANNED"}</b><strong>{plannedLabel}</strong>{plannedMetrics ? <small>{plannedMetrics}</small> : null}</span> : null}
           {extraCount > 0 ? <span className="calendar-entry-more">+{extraCount} more</span> : null}
         </span>
         <span className="calendar-day-entries calendar-day-entries--compact" aria-hidden="true">
-          {primarySession ? <span className={`calendar-compact-metric calendar-compact-metric--planned${primarySession.status === "skipped" ? " calendar-compact-metric--skipped" : ""}`}><span>P</span><strong>{plannedCompact}</strong>{primarySession.status === "skipped" ? <span className="calendar-compact-status">Skipped</span> : null}</span> : null}
+          {primarySession ? <span className={`calendar-compact-metric calendar-compact-metric--planned${primarySession.status === "skipped" ? " calendar-compact-metric--skipped" : ""}`}><span>{primarySession.completion ? "✓" : "P"}</span><strong>{plannedCompact}</strong>{primarySession.status === "skipped" ? <span className="calendar-compact-status">Skipped</span> : null}</span> : null}
           {extraCount > 0 ? <span className="calendar-compact-more">+{extraCount} more</span> : null}
         </span>
         {compactActivity ? <span className="sr-only">{compactActivity.title} · {activityMetrics}</span> : null}
@@ -1495,14 +1497,17 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
         {dayActivities.map((activity) => {
           const metrics = [activity.distanceMeters > 0 ? formatDistance(activity.distanceMeters) : null, activity.elapsedTimeSeconds > 0 ? formatDuration(activity.elapsedTimeSeconds) : null, activity.averagePaceSecondsPerKm > 0 ? `${formatPace(activity.averagePaceSecondsPerKm)}/km` : null].filter(Boolean).join(" · ");
-          return <article className="calendar-activity-summary" key={activity.id}><p className="eyebrow">Recorded activity</p><h3>{activity.title}</h3><p>{metrics || "Recorded metrics unavailable"}</p><button ref={(node) => { if (activity.id === lastCalendarActivityId.current) activityLauncherRef.current = node; }} className="text-link" type="button" aria-haspopup="dialog" aria-label={`View activity: ${activity.title}`} onClick={(event) => { lastCalendarActivityId.current = activity.id; activityLauncherRef.current = event.currentTarget; dayDialogScroll.current = detailModal.dialogRef.current?.scrollTop ?? 0; setSelectedCalendarActivity(activity.id); requestAnimationFrame(() => { if (detailModal.dialogRef.current) detailModal.dialogRef.current.scrollTop = 0; activityBackRef.current?.focus({ preventScroll: true }); }); }}>Open activity details →</button></article>;
+          return <article className="calendar-activity-summary" key={activity.id}><p className="eyebrow">Recorded activity</p><h3>{activity.title}</h3><p>{metrics || "Recorded metrics unavailable"}</p>
+            {onlineMode && data?.planId && scheduleReadStatus === "effective" &&
+              <CalendarRunMatch planId={data.planId} sessions={daySessions} activityId={activity.id} />}
+            <button ref={(node) => { if (activity.id === lastCalendarActivityId.current) activityLauncherRef.current = node; }} className="text-link" type="button" aria-haspopup="dialog" aria-label={`View activity: ${activity.title}`} onClick={(event) => { lastCalendarActivityId.current = activity.id; activityLauncherRef.current = event.currentTarget; dayDialogScroll.current = detailModal.dialogRef.current?.scrollTop ?? 0; setSelectedCalendarActivity(activity.id); requestAnimationFrame(() => { if (detailModal.dialogRef.current) detailModal.dialogRef.current.scrollTop = 0; activityBackRef.current?.focus({ preventScroll: true }); }); }}>Open activity details →</button></article>;
         })}
       </section> : selectedDetail.kind === "day" ? activitiesReadStatus === "available" ? <p className="adjustment-cue">No recorded activity.</p> : null : date <= today ? <p className="adjustment-cue">{activitiesReadStatus === "unavailable" ? "Activity records could not be loaded. Retry the calendar to check recorded runs." : "No run recorded."}</p> : null}
       <DailyWellbeingHistory localDate={date} timezone={planTimezone} />
       <section className="calendar-plan-context" aria-label="Active plan session details">
         <p className="eyebrow">Active plan · session scheduled for this date</p>
         {daySessions.length > 0
-          ? <>{hasRecords ? <p className="adjustment-cue">This scheduled session is context only; it does not indicate that any recorded run completed the prescription.</p> : null}{daySessions.map((session) => renderSessionCard(session, true))}</>
+          ? <>{hasRecords && daySessions.some(s => !s.completion) ? <p className="adjustment-cue">Only workouts you match to a recorded run are marked completed.</p> : null}{daySessions.map((session) => renderSessionCard(session, true))}</>
           : <p className="adjustment-cue">{planRange ? "No session scheduled in the active plan for this date." : planReadStatus === "none" ? "No active plan." : "No scheduled session details available for this date."}</p>}
       </section>
       </>}

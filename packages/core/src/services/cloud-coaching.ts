@@ -56,6 +56,7 @@ export function projectCloudToday(input: {
   plan: TrainingPlan | null;
   date?: string;
   generatedAt?: Date;
+  effectiveWorkouts?: PlannedWorkout[];
   todayScheduleKind?: TodayScheduleKind;
   nextWorkout?: PlannedWorkout | null;
 }) {
@@ -64,13 +65,16 @@ export function projectCloudToday(input: {
   const timezone = plan?.timezone ?? "UTC";
   const today = localDateInTimezone(generatedAt, timezone);
   const date = input.date ?? today;
-  const workout = plan?.workouts.find((candidate) => candidate.scheduledDate === date) ?? null;
+  // Calendar moves can put two effective sessions on a single day.
+  // The one-workout rule applies to the approved plan, before amendments.
+  const schedule = input.effectiveWorkouts ?? plan?.workouts;
+  const workout = schedule?.find((candidate) => candidate.scheduledDate === date) ?? null;
   const session = plan && workout ? toCalendarSession(plan, workout) : null;
   const todayScheduleKind = input.todayScheduleKind ?? (!plan
     ? "unavailable"
     : workout?.kind === "rest" ? "prescribed_rest" : workout ? "prescribed_session" : "unscheduled");
   const nextWorkout = input.nextWorkout === undefined
-    ? plan?.workouts.filter((candidate) => candidate.scheduledDate > date && candidate.kind !== "rest")
+    ? schedule?.filter((candidate) => candidate.scheduledDate > date && candidate.kind !== "rest")
       .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.id.localeCompare(right.id))[0] ?? null
     : input.nextWorkout;
   const state = !plan

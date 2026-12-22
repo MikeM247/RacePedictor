@@ -108,9 +108,18 @@ export async function resolveCoachContext(
           ? { kind: "skipped", message: "Today’s approved session is explicitly marked skipped." }
           : { kind: "unscheduled", message: "No session is scheduled for today. This is not a prescribed rest day." };
 
-  const latestSummary = [...activityItems].sort((left, right) =>
+  const newest = [...activityItems].sort((left, right) =>
     String(right.occurredAt).localeCompare(String(left.occurredAt)) || String(right.id).localeCompare(String(left.id)),
   )[0] ?? null;
+  // A run check-in can refer to an older import outside the recent page.
+  // Keep the recent list and schedule intact while reflecting on that run.
+  let latestSummary = newest;
+  if (input.topic === "reflect" && input.selectedRecord?.type === "activity" && input.selectedRecord.id !== newest?.id) {
+    const id = input.selectedRecord.id;
+    latestSummary = activityItems.find(item => item.id === id) ?? await composition.activities.findById(scope, id);
+    if (!latestSummary || !runSports.includes(latestSummary.sport)) throw new CoachContextRecordNotFoundError();
+    activityState = "available";
+  }
   const latestRevision = latestSummary
     ? await safeRevision(composition, scope, latestSummary.id)
     : 0;
@@ -221,7 +230,7 @@ export async function resolveCoachContext(
   };
   const fingerprint = createHash("sha256").update(stableJson(fingerprintInput), "utf8").digest("hex");
   const actions: CoachContext["actions"] = [{ label: "View race plan", href: "/dashboard/plan", kind: "plan" }];
-  if (latestActivity) actions.push({ label: "View last activity", href: `/dashboard/activities?activityId=${encodeURIComponent(latestActivity.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "activity" });
+  if (latestActivity) actions.push({ label: latestSummary === newest ? "View last activity" : "View activity", href: `/dashboard/activities?activityId=${encodeURIComponent(latestActivity.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "activity" });
   if (selectedNext) actions.push({ label: "View next session", href: `/dashboard/calendar?date=${encodeURIComponent(selectedNext.date)}&session=${encodeURIComponent(selectedNext.id)}`, kind: "session" });
   else actions.push({ label: "Open Calendar", href: `/dashboard/calendar?date=${encodeURIComponent(localDate)}`, kind: "calendar" });
   actions.push({ label: "Add wellbeing check-in", href: "/dashboard/coach#wellbeing", kind: "wellbeing" });
@@ -267,7 +276,10 @@ export function buildCoachInstructions(context: CoachContext) {
       plan: context.plan,
       todaySchedule: context.todaySchedule,
       selectedRecord: context.selectedRecord,
-      latestActivity: context.latestActivity,
+      // For an explicit reflection this may be older than the newest run.
+      ...(context.selectedTopic === "reflect"
+        ? { selectedActivity: context.latestActivity }
+        : { latestActivity: context.latestActivity }),
       nextSession: context.nextSession,
       recentActivities: context.recentActivities,
       wellbeing: context.wellbeing,

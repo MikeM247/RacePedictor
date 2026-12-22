@@ -85,6 +85,20 @@ test("all migrations apply to PostgreSQL and enforce tenant-safe cloud persisten
       );
     `);
 
+    const pendingRuns = async () => (await database.query(
+      'SELECT "userId", "athleteId", "activityId" FROM "pending_run_check_ins"',
+    )).rows;
+    assert.deepEqual(await pendingRuns(), [
+      { userId: "user_owner", athleteId: "athlete_legacy", activityId: "activity_legacy" },
+    ]);
+    await database.exec(`
+      DELETE FROM "pending_run_check_ins" WHERE "activityId" = 'activity_legacy';
+      UPDATE "Activity" SET "title" = 'Edited run' WHERE "id" = 'activity_legacy';
+      INSERT INTO "Activity" SELECT * FROM "Activity" WHERE "id" = 'activity_legacy'
+        ON CONFLICT DO NOTHING;
+    `);
+    assert.deepEqual(await pendingRuns(), [], "a duplicate or edit must not recreate a dismissed prompt");
+
     await database.exec(`INSERT INTO "activity_pace_comparisons"
       ("id", "athleteId", "activityId", "revision", "artifactId", "artifactHash", "payload")
       VALUES ('pace-1', 'athlete_legacy', 'activity_legacy', 1, 'reviewed-1', '${"a".repeat(64)}', '{}'::jsonb)`);

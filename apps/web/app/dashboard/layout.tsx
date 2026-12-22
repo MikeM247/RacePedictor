@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { RunCheckIn } from "../../components/dashboard/run-check-in";
 import { SyncProvider } from "../../components/activities/sync-latest";
 import { HomeDataProvider } from "../../components/dashboard/home-data";
 import type { ReactNode } from "react";
@@ -24,7 +25,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       calendarMonthSummaryEnabled={calendarMonthSummaryEnabled()}
     >
       <HomeDataProvider key={scope} scope={scope} className={calendarMonthSummaryEnabled() ? "shared-dashboard-theme" : undefined}>
-        <SyncProvider>{children}</SyncProvider>
+        <SyncProvider>
+          {children}
+          {scope && <RunCheckIn scope={scope} />}
+        </SyncProvider>
       </HomeDataProvider>
     </DashboardFeaturesProvider>
   );

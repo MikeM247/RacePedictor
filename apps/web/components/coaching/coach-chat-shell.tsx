@@ -313,10 +313,11 @@ export function CoachChatShell() {
       }
       if (!restore && typeof savedDraft === "string") setDraft(savedDraft);
       const savedTopicIsValid = savedTopic === "reflect" || savedTopic === "prepare" || savedTopic === "general";
-      const selectedTopic: CoachTopic | null = recovery?.kind === "coach" && recovery.coach
+      const checkInId = !loadedRef.current && !recovery ? params.get("activityId") : null;
+      const selectedTopic: CoachTopic | null = checkInId ? "reflect" : recovery?.kind === "coach" && recovery.coach
         ? recovery.coach.topic
         : savedTopicIsValid ? savedTopic : null;
-      let selected = recovery?.kind === "coach" ? recovery.coach?.selectedRecord ?? null : selectedRecord;
+      let selected: CoachRecordReference | null = checkInId ? { type: "activity", id: checkInId } : recovery?.kind === "coach" ? recovery.coach?.selectedRecord ?? null : selectedRecord;
       if (!selected && savedRecord && recovery?.kind !== "coach") {
         try { selected = JSON.parse(savedRecord) as CoachRecordReference; } catch { selected = null; }
       }
@@ -333,7 +334,7 @@ export function CoachChatShell() {
       const savedGeneration = Number(sessionStorage.getItem(`${prefix}${activeAthleteId}.generation`));
       const changedGeneration = (loadedRef.current && latestConversation.generation > generationRef.current) || (savedGeneration > 0 && savedGeneration !== latestConversation.generation);
       acceptConversation(latestConversation);
-      if (changedGeneration) {
+      if (changedGeneration && !checkInId) {
         setSending(false); setOlderLoading(false); setRecoveryReturn(null);
         setTopic("general"); setSelectedRecord(null);
         const fresh = validContext(await requestJson("/api/v1/coaching/chat/context?topic=general", { cache: "no-store" }));

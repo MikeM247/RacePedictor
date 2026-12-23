@@ -11,7 +11,7 @@ async function read(url: string) {
   return body.data;
 }
 
-export function CoachChatHistory({ open, onClose, returnFocusRef }: { open: boolean; onClose: () => void; returnFocusRef?: { readonly current: HTMLElement | null } }) {
+export function CoachChatHistory({ open, onClose, returnFocusRef, initialArchive }: { initialArchive?: CoachArchiveSummary | null; open: boolean; onClose: () => void; returnFocusRef?: { readonly current: HTMLElement | null } }) {
   const [items, setItems] = useState<CoachArchiveSummary[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [selected, setSelected] = useState<CoachArchiveSummary | null>(null);
@@ -50,14 +50,14 @@ export function CoachChatHistory({ open, onClose, returnFocusRef }: { open: bool
   }
 
   useEffect(() => {
-    if (open) { setSelected(null); setMessages([]); setItems([]); void loadList(); }
+    if (open) { setSelected(null); setMessages([]); setItems([]); if (initialArchive) void loadMessages(initialArchive); else void loadList(); }
     return () => { epoch.current += 1; };
-  }, [open]);
+  }, [open, initialArchive]);
 
   return <NativeModal open={open} titleId="coach-history-title" onClose={onClose} returnFocusRef={returnFocusRef} className="coach-history-dialog">
     <header className="coach-history-heading"><h2 id="coach-history-title">Previous chats</h2><button type="button" onClick={onClose} aria-label="Close previous chats">×</button></header>
     {selected ? <>
-      <button type="button" onClick={() => { epoch.current += 1; setBusy(false); setError(""); setRetry(null); setSelected(null); }}>Back to saved chats</button>
+      <button type="button" onClick={() => { epoch.current += 1; setBusy(false); setError(""); setRetry(null); setSelected(null); void loadList(); }}>Back to saved chats</button>
       <h3>{selected.title}</h3><p>Saved {new Date(selected.archivedAt).toLocaleString()} · Read only</p>
       {olderBefore ? <button type="button" disabled={busy} onClick={() => void loadMessages(selected, olderBefore)}>Load earlier messages</button> : null}
       <ol className="coach-history-messages" aria-label="Saved conversation messages">{messages.map((message) => <li key={message.id}><strong>{message.role === "user" ? "You" : "ORBIT"}</strong><p>{message.text}</p><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time></li>)}</ol>

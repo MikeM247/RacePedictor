@@ -306,8 +306,31 @@ export class PrismaCalendarSessionAmendmentRepository {
     reason: string;
     idempotencyKey: string;
     changes: Record<string, unknown>;
+    actorKind?: "user" | "external-coach";
+  }): Promise<{ session: CloudCalendarSession | null; amendment: SessionAmendment; reused: boolean }>;
+  amendInTransaction(transaction: unknown, scope: AthleteScope, sessionId: string, input: {
+    operation: "amend" | "reschedule" | "skip" | "restore";
+    expectedRevision: number;
+    reason: string;
+    idempotencyKey: string;
+    changes: Record<string, unknown>;
+    actorKind?: "user" | "external-coach";
   }): Promise<{ session: CloudCalendarSession | null; amendment: SessionAmendment; reused: boolean }>;
 }
+
+export function previewCalendarSessionAmendment(
+  plan: TrainingPlan,
+  current: CloudCalendarSession,
+  status: "upcoming" | "skipped",
+  input: {
+    operation: "amend" | "reschedule" | "skip" | "restore";
+    expectedRevision: number;
+    reason: string;
+    idempotencyKey: string;
+    changes: Record<string, unknown>;
+  },
+  now?: Date,
+): { session: TrainingPlan["workouts"][number]; status: "upcoming" | "skipped"; changedFields: string[] };
 
 export class PrismaOperationalUsageRepository {
   constructor(input: { prisma: unknown });

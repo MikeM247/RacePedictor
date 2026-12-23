@@ -31,7 +31,7 @@ export {
   TrainingPlanGoalContextHashError,
 } from "./prisma-training-plan-goal-context-repository.js";
 export { PrismaTrainingPlanProjectionActivator, TrainingPlanActivationError } from "./prisma-training-plan-projection-activator.js";
-export { readEffectiveSessions, PrismaCalendarSessionAmendmentRepository, CalendarSessionAmendmentError } from "./prisma-calendar-session-amendment-repository.js";
+export { readEffectiveSessions, previewCalendarSessionAmendment, PrismaCalendarSessionAmendmentRepository, CalendarSessionAmendmentError } from "./prisma-calendar-session-amendment-repository.js";
 export { PrismaOperationalUsageRepository } from "./prisma-operational-usage-repository.js";
 export { CoachChatConflictError, CoachChatNotFoundError, CoachChatRateLimitError, PrismaCoachChatRepository } from "./prisma-coach-chat-repository.js";
 export { CoachVoiceBusyError, CoachVoiceBudgetError, CoachVoiceConflictError, CoachVoiceRateLimitError, PrismaCoachVoiceRepository } from "./prisma-coach-voice-repository.js";

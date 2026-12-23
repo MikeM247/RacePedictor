@@ -235,6 +235,17 @@ test("owner approval refuses a session completed after proposal creation", async
   const created = await createProposal(request, baseURL!, "external-coach-completed-session-0001");
   expect(created.status()).toBe(200);
   const proposal = (await created.json()).data;
+  const occurredAt = new Date(`${todayInJohannesburg()}T06:00:00.000Z`);
+  await db.activity.upsert({
+    where: { id: "morning" },
+    create: {
+      id: "morning", athleteId, sourceType: "manual", title: "Synthetic completed run",
+      occurredAt, endedAt: new Date(occurredAt.getTime() + 45 * 60_000), elapsedTimeS: 45 * 60,
+      movingTimeS: 45 * 60, sport: "run", distanceM: 8_000, avgPaceSecPerKm: 337.5,
+      elevationGainM: 0, elevationLossM: 0, dedupeHash: "external-coach-completed-session-morning",
+    },
+    update: {},
+  });
   await db.runSessionMatch.create({ data: { userId, athleteId, activityId: "morning", planId, sessionId } });
   const decision = await request.post(`/api/v1/external-coach/proposals/${proposal.id}/decision`, {
     headers: { origin: baseURL!, "content-type": "application/json" }, data: { decision: "approve" },

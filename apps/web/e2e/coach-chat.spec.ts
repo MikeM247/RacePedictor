@@ -422,6 +422,7 @@ test("a late retry response cannot replace the new discussion or its draft", asy
 });
 
 test("Previous chats loads earlier saved messages and retries a failed history read", async ({ page }) => {
+  await page.setViewportSize({ width: 1199, height: 900 });
   await mockSession(page);
   await page.route("**/api/v1/coaching/chat/context**", (route) => route.fulfill({ json: { data: context("general") } }));
   await page.route("**/api/v1/coaching/chat/conversation", (route) => route.fulfill({ json: { data: conversation() } }));
@@ -1037,4 +1038,64 @@ test('backgrounding during a retry keeps edited review text editable and rejects
     await page.getByRole('button', { name: 'Add to draft', exact: true }).click();
     await expect(page.getByRole('textbox', { name: 'Message ORBIT' })).toHaveValue('Keep my corrected reflection.');
   } finally { finish(); }
+});
+
+test("desktop ORBIT chat rail aligns to navigation and reads dated chats safely", async ({ page }) => {
+  test.skip(process.env.RACEPREDICTOR_CALENDAR_MONTH_SUMMARY_ENABLED !== "true", "Shared dashboard navigation fixture");
+  await mockSession(page);
+  await page.route("**/api/v1/coaching/chat/context**", (route) => route.fulfill({ json: { data: context("general") } }));
+  let state = conversation([message("active_1", 1, "user", "How was my run?", "completed")]);
+  let archives = [{ id: "saved_1", generation: 1, title: "Previous training review", startedAt: now, archivedAt: now, finalSequence: 1 }];
+  await page.route("**/api/v1/coaching/chat/conversation", (route) => route.fulfill({ json: { data: state } }));
+  await page.route("**/api/v1/coaching/chat/history", (route) => route.fulfill({ json: { data: { items: archives, nextBefore: null } } }));
+  await page.route("**/api/v1/coaching/chat/history/saved_1", (route) => route.fulfill({ json: { data: { archive: archives.find((item) => item.id === "saved_1"), messages: [message("previous_1", 1, "user", "My previous run", "completed")], hasOlder: false, oldestSequence: 1 } } }));
+  let archiveCalls = 0;
+  await page.route("**/api/v1/coaching/chat/conversation/archive", (route) => {
+    archiveCalls++;
+    const archive = { id: "saved_2", generation: 2, title: "How was my run?", startedAt: now, archivedAt: now, finalSequence: 1 };
+    archives = [archive, ...archives];
+    state = { ...conversation(), generation: 2 };
+    return route.fulfill({ json: { data: { archive, conversation: state } } });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/dashboard/coach");
+  const sidebar = page.getByRole("complementary", { name: "Chats" });
+  const savedChat = sidebar.getByRole("button", { name: /Previous training review/ });
+  await expect(savedChat).toBeVisible();
+  await expect(savedChat.locator("time")).toHaveAttribute("datetime", now);
+  await expect(sidebar.locator("[aria-current=true]")).toContainText("How was my run?");
+  for (const width of [1920, 1440, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(sidebar).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return { rail: rect(".coach-chat-sidebar").left, panel: rect(".coach-chat-panel").right, navHome: rect(".shared-topnav a[href='/dashboard']").left, navSettings: rect(".shared-topnav a[href='/dashboard/settings']").right, viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth };
+    });
+    expect(Math.abs(bounds.rail - bounds.navHome)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bounds.panel - bounds.navSettings)).toBeLessThanOrEqual(1);
+    expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.viewport);
+  }
+  await sidebar.getByRole("searchbox").fill("unknown");
+  await expect(sidebar.getByText("No matches in loaded chats.")).toBeVisible();
+  await sidebar.getByRole("searchbox").fill("training");
+  await expect(savedChat).toBeVisible();
+  await savedChat.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Previous chats" });
+  await expect(dialog.getByText("My previous run")).toBeVisible();
+  await expect(dialog.getByText(/Read only/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(savedChat).toBeFocused();
+  await expect(page.getByRole("list", { name: "Conversation messages" })).toContainText("How was my run?");
+  await sidebar.getByRole("searchbox").clear();
+  await page.getByRole("textbox", { name: "Message ORBIT" }).fill("Keep my draft");
+  await sidebar.getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByText("Chat saved. New discussion started.")).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /How was my run/ })).toBeVisible();
+  expect(archiveCalls).toBe(1);
+  await expect(page.getByRole("textbox", { name: "Message ORBIT" })).toHaveValue("Keep my draft");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(sidebar).toBeHidden();
+  await expect(page.locator(".shared-mobile-nav")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message ORBIT" })).toBeVisible();
 });

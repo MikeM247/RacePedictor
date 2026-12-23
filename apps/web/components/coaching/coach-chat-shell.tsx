@@ -10,6 +10,7 @@ import {
   coachArchiveResultSchema,
   coachDiscardResultSchema,
   type CoachContext,
+  type CoachArchiveSummary,
   type CoachConversationMessage,
   type CoachConversationState,
   type CoachRecordReference,
@@ -22,6 +23,7 @@ import { createRecoveryContext, readRecoveryContext, recoveryReturnHref } from "
 import { DailyWellbeingCheckIn } from "./daily-wellbeing-check-in";
 import { DashboardNavigation } from "../dashboard/dashboard-navigation";
 import { CoachChatHistory } from "./coach-chat-history";
+import { CoachChatSidebar } from "./coach-chat-sidebar";
 import { MemoryReview } from "./memory-review";
 import { NativeModal } from "./native-modal";
 import "../dashboard/dashboard.css";
@@ -139,6 +141,8 @@ export function CoachChatShell() {
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryFocus = useRef<HTMLButtonElement | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [selectedArchive, setSelectedArchive] = useState<CoachArchiveSummary | null>(null);
+  useEffect(() => { setHistoryOpen(false); setSelectedArchive(null); }, [actorId]);
   const [voiceCapabilities, setVoiceCapabilities] = useState<CoachVoiceCapabilities | null>(null);
   const voiceScopeRef = useRef("");
 
@@ -710,6 +714,7 @@ export function CoachChatShell() {
   const composerFooter = <div className="coach-composer-footer"><span>Enter to send · Shift + Enter for a new line <span aria-hidden="true">·</span> {draft.length}/30,000</span><button className="coach-send-button" type="submit" disabled={voiceBusy || archiving || Boolean(archiveError || discardError) || !draft.trim() || !context?.canSend || loadState !== "ready" || sending || pending}>{sending ? "Sending…" : "Send message"}<span aria-hidden="true">↑</span></button></div>;
   const showHistoryFromActions = () => {
     historyReturnFocusRef.current = mobileActionsTriggerRef.current;
+    setSelectedArchive(null);
     setConversationActionsOpen(false);
     window.requestAnimationFrame(() => setHistoryOpen(true));
   };
@@ -731,6 +736,8 @@ export function CoachChatShell() {
     />
     <main id="dashboard-main-content" className="dashboard-main coach-v2-main" tabIndex={-1} aria-label="Coach chat">
       {recoveryReturn ? <div className="coach-v2-return-note"><span>You’re back from a training record.</span><button type="button" onClick={() => setRecoveryReturn(null)} aria-label="Dismiss return message">×</button></div> : null}
+      <div className="coach-chat-workspace">
+      <CoachChatSidebar key={actorId ?? "signed-out"} actorId={actorId} ready={loadState === "ready"} generation={conversation.generation} messages={messages} timezone={context?.timezone ?? "Africa/Johannesburg"} canStart={!archiving && loadState === "ready" && !archiveError && !discardError} onNew={() => void archiveChat()} onOpen={(archive, trigger) => { historyReturnFocusRef.current = trigger; setSelectedArchive(archive); setHistoryOpen(true); }} />
       <section className="coach-chat-panel" aria-label="Conversation with ORBIT">
         <header className="coach-chat-heading">
           <div className="orbit-portrait-wrap">{orbitAvailable ? <Image src="/images/orbit-avatar.webp" alt="" width={48} height={48} onError={() => setOrbitAvailable(false)} /> : <span aria-hidden="true">O</span>}</div>
@@ -738,7 +745,7 @@ export function CoachChatShell() {
           <span className={`orbit-presence orbit-presence--${context?.canSend ? "ready" : context ? "paused" : loadState === "error" ? "unavailable" : "loading"}`}><i aria-hidden="true" />{orbitStatus}</span>
           <div className="coach-history-actions">
             <button type="button" onClick={e => { memoryFocus.current = e.currentTarget; setMemoryOpen(true); }}>Coaching memory</button>
-            <button type="button" onClick={(event) => { historyReturnFocusRef.current = event.currentTarget; setHistoryOpen(true); }} disabled={archiving}>Previous chats</button>
+            <button type="button" onClick={(event) => { historyReturnFocusRef.current = event.currentTarget; setSelectedArchive(null); setHistoryOpen(true); }} disabled={archiving}>Previous chats</button>
             <button type="button" title="Choose how to clear this discussion" disabled={archiving || loadState !== "ready"} onClick={(event) => openClearConfirmation(event.currentTarget)}>Clear chat</button>
             <button type="button" onClick={(event) => { wellbeingReturnFocusRef.current = event.currentTarget; setWellbeingOpen(true); }}>Daily check-in</button>
           </div>
@@ -813,8 +820,9 @@ export function CoachChatShell() {
         {context && !context.canSend ? <p className="coach-chat-paused" role="status">Chat replies are paused. Your conversation remains available, and your training plan is unchanged.</p> : null}
         <p className="coach-chat-boundary">ORBIT offers training guidance. Your plan only changes when you approve an update.</p>
       </section>
+      </div>
       {memoryOpen && <MemoryReview onClose={() => setMemoryOpen(false)} onSaved={() => void refreshContext().catch(() => undefined)} returnFocusRef={memoryFocus} />}
-      <CoachChatHistory open={historyOpen} onClose={() => setHistoryOpen(false)} returnFocusRef={historyReturnFocusRef} />
+      <CoachChatHistory key={actorId ?? "signed-out"} open={historyOpen} initialArchive={selectedArchive} onClose={() => { setHistoryOpen(false); setSelectedArchive(null); }} returnFocusRef={historyReturnFocusRef} />
       <NativeModal open={conversationActionsOpen} titleId="coach-mobile-actions-title" onClose={() => setConversationActionsOpen(false)} returnFocusRef={mobileActionsTriggerRef} className="coach-mobile-actions-dialog">
         <header className="coach-overlay-heading"><h2 id="coach-mobile-actions-title">Conversation actions</h2><button type="button" aria-label="Close conversation actions" onClick={() => setConversationActionsOpen(false)}>×</button></header>
         <div className="coach-mobile-action-list">

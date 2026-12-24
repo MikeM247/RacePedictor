@@ -156,7 +156,7 @@ test("every current sensitive API handler uses the route-level security wrapper"
   );
   assert.equal(
     routeFiles.length,
-    102,
+    110,
     "route inventory changed; classify every new route explicitly",
   );
 

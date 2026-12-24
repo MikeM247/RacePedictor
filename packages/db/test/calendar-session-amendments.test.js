@@ -4,6 +4,7 @@ import { athleteScopeFor, buildActorContext } from "../../core/src/contracts/aut
 import {
   CalendarSessionAmendmentError,
   PrismaCalendarSessionAmendmentRepository,
+  previewCalendarSessionAmendment,
 } from "../src/cloud/index.js";
 
 const NOW = new Date("2026-08-10T12:00:00.000Z");
@@ -156,6 +157,43 @@ test("Prisma serializable write conflicts require the caller to reload the sessi
   );
 });
 
+test("external coach approval can apply inside the caller-owned transaction and records its audit actor", async () => {
+  const prisma = fakePrisma();
+  const repository = new PrismaCalendarSessionAmendmentRepository({ prisma, now: () => NOW });
+  const result = await repository.amendInTransaction(prisma, ownerScope("athlete-a"), "run-a", {
+    operation: "reschedule", expectedRevision: 2, reason: "Move intervals after a work conflict.",
+    idempotencyKey: "external-coach:proposal-1", actorKind: "external-coach", changes: { effectiveDate: "2026-08-14" },
+  });
+  assert.equal(result.session.effectiveDate, "2026-08-14");
+  assert.equal(prisma.amendments[0].actorKind, "external-coach");
+  assert.equal(prisma.changes.at(-1).entityVersion, result.session.revision);
+});
+
+test("external coach preview accepts an effective calendar session projection", () => {
+  const plan = approvedPlan();
+  const prescribed = plan.workouts[0];
+  const current = {
+    ...prescribed,
+    prescribedDate: prescribed.scheduledDate,
+    effectiveDate: prescribed.scheduledDate,
+    originalDate: prescribed.scheduledDate,
+    status: "upcoming",
+    revision: 2,
+    warnings: [],
+    original: prescribed,
+    amendments: [],
+  };
+  const result = previewCalendarSessionAmendment(plan, current, "upcoming", {
+    operation: "reschedule",
+    expectedRevision: 2,
+    reason: "Move the session after a work conflict.",
+    changes: { effectiveDate: "2026-08-14" },
+  }, NOW);
+  assert.equal(result.session.scheduledDate, "2026-08-14");
+  assert.equal(result.session.title, prescribed.title);
+  assert.equal(result.status, "upcoming");
+});
+
 function ownerScope(athleteId) {
   return scope(athleteId, "session");
 }
@@ -228,6 +266,7 @@ function fakePrisma() {
     trainingPlanProjection: transaction.trainingPlanProjection,
     calendarSessionProjection: transaction.calendarSessionProjection,
     calendarSessionAmendment: transaction.calendarSessionAmendment,
+    syncChange: transaction.syncChange,
     $transaction: async (action) => action(transaction),
   };
 }

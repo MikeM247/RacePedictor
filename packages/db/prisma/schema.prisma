@@ -437,6 +437,7 @@ model PendingRunCheckIn {
 }
 
 model AthleteAccess {
+  externalCoachProposals ExternalCoachProposal[]
   runMatches RunSessionMatch[]
   pendingRunCheckIns PendingRunCheckIn[]
   raceRegistrations RaceRegistration[]
@@ -873,6 +874,7 @@ model RunSessionMatch {
 }
 
 model TrainingPlanProjection {
+  externalCoachProposals ExternalCoachProposal[]
   runMatches RunSessionMatch[]
   raceRegistrations RaceRegistration[]
   coachingMemories CoachingMemory[]
@@ -980,6 +982,37 @@ model CalendarSessionAmendment {
   @@unique([athleteId, idempotencyKey])
   @@index([athleteId, planId, sessionId, createdAt])
   @@map("calendar_session_amendments")
+}
+
+model ExternalCoachProposal {
+  id                String                 @id @default(cuid())
+  userId            String
+  athleteId         String
+  planId            String
+  sessionId         String
+  idempotencyKey    String
+  requestHash       String
+  planVersion       Int
+  planRevision      Int
+  expectedRevision  Int
+  operation         String
+  reason            String
+  changes           Json
+  beforeValues      Json
+  afterValues       Json
+  warnings          Json
+  status            String                 @default("pending")
+  expiresAt         DateTime               @db.Timestamptz(3)
+  reviewedAt        DateTime?              @db.Timestamptz(3)
+  reviewedByUserId  String?
+  amendmentRevision Int?
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  owner             AthleteAccess          @relation(fields: [userId, athleteId], references: [userId, athleteId], onDelete: Cascade)
+  plan              TrainingPlanProjection @relation(fields: [athleteId, planId], references: [athleteId, planId], onDelete: Cascade)
+
+  @@unique([userId, athleteId, idempotencyKey])
+  @@index([userId, athleteId, status, expiresAt])
+  @@map("external_coach_proposals")
 }
 
 model OperationalUsageBucket {

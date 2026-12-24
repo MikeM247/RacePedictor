@@ -744,6 +744,7 @@ export function CoachChatShell() {
           <div><h2>ORBIT <span>AI COACH</span></h2><p>{context ? `Here with you · ${context.localDate}` : "Your training companion"}</p></div>
           <span className={`orbit-presence orbit-presence--${context?.canSend ? "ready" : context ? "paused" : loadState === "error" ? "unavailable" : "loading"}`}><i aria-hidden="true" />{orbitStatus}</span>
           <div className="coach-history-actions">
+            <Link href="/dashboard/coach-review">Review a workout proposal</Link>
             <button type="button" onClick={e => { memoryFocus.current = e.currentTarget; setMemoryOpen(true); }}>Coaching memory</button>
             <button type="button" onClick={(event) => { historyReturnFocusRef.current = event.currentTarget; setSelectedArchive(null); setHistoryOpen(true); }} disabled={archiving}>Previous chats</button>
             <button type="button" title="Choose how to clear this discussion" disabled={archiving || loadState !== "ready"} onClick={(event) => openClearConfirmation(event.currentTarget)}>Clear chat</button>
@@ -826,6 +827,7 @@ export function CoachChatShell() {
       <NativeModal open={conversationActionsOpen} titleId="coach-mobile-actions-title" onClose={() => setConversationActionsOpen(false)} returnFocusRef={mobileActionsTriggerRef} className="coach-mobile-actions-dialog">
         <header className="coach-overlay-heading"><h2 id="coach-mobile-actions-title">Conversation actions</h2><button type="button" aria-label="Close conversation actions" onClick={() => setConversationActionsOpen(false)}>×</button></header>
         <div className="coach-mobile-action-list">
+          <a className="coach-mobile-action-link" href="/dashboard/coach-review">Review a workout proposal <span>Review a proposed plan change before it is applied</span></a>
           <button type="button" onClick={() => { memoryFocus.current = mobileActionsTriggerRef.current; setConversationActionsOpen(false); window.requestAnimationFrame(() => setMemoryOpen(true)); }}>Coaching memory <span>Review decisions and your private brief</span></button>
           <button type="button" onClick={showHistoryFromActions} disabled={archiving}>Previous chats <span>Read saved chats</span></button>
           <button type="button" onClick={showArchiveFromActions} disabled={archiving || loadState !== "ready"}>Clear chat <span>Choose how to clear this discussion</span></button>

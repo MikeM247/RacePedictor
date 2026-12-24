@@ -23,6 +23,31 @@ export class CalendarSessionAmendmentError extends Error {
   }
 }
 
+export function previewCalendarSessionAmendment(plan, current, status, input, now = new Date()) {
+  const request = normalizeRequest({ ...input, idempotencyKey: "preview-only" });
+  const localToday = localDateInTimezone(now, plan.timezone);
+  const canRestore = request.operation === "restore" && status === "skipped";
+  if ((!canRestore && status !== "upcoming") || current.scheduledDate <= localToday) {
+    throw new CalendarSessionAmendmentError("FUTURE_ONLY", "Only an upcoming session can be proposed");
+  }
+  // Effective calendar projections include status/revision/history metadata;
+  // amendment rules operate on the prescribed workout shape only.
+  const workout = plannedWorkoutSchema.parse({
+    id: current.id,
+    kind: current.kind,
+    scheduledDate: current.scheduledDate,
+    ...(current.startTime === undefined ? {} : { startTime: current.startTime }),
+    title: current.title,
+    purpose: current.purpose,
+    prescription: current.prescription,
+    cautions: current.cautions,
+    durationMinutes: current.durationMinutes,
+    ...(current.distanceMeters === undefined ? {} : { distanceMeters: current.distanceMeters }),
+    ...(current.intensityRpe === undefined ? {} : { intensityRpe: current.intensityRpe }),
+  });
+  return applyOperation({ plan, current: workout, status, request, localToday });
+}
+
 // Shared by Calendar, Home and the check-in's transaction. Completion is an
 // overlay. It must never change the prescription, amendments or planned totals.
 export async function readEffectiveSessions(db, scope, plan, { from, to, forMatching = false }) {
@@ -151,98 +176,11 @@ export class PrismaCalendarSessionAmendmentRepository {
   }
 
   async amend(scope, sessionId, input) {
-    const athleteId = assertAthleteScope(scope);
-    if (scope.actor.credentialKind !== "session") {
-      throw new CalendarSessionAmendmentError("SESSION_REQUIRED", "A signed-in owner session is required");
-    }
-    const normalizedSessionId = requiredString(sessionId, "sessionId");
-    const request = normalizeRequest(input);
-    const requestHash = hashRequest({ sessionId: normalizedSessionId, ...request });
     try {
-      return await this.#prisma.$transaction(async (transaction) => {
-        const replay = await transaction.calendarSessionAmendment.findUnique({
-          where: { athleteId_idempotencyKey: { athleteId, idempotencyKey: request.idempotencyKey } },
-        });
-        if (replay) {
-          if (replay.requestHash !== requestHash) {
-            throw new CalendarSessionAmendmentError("IDEMPOTENCY_CONFLICT", "Idempotency key was already used for a different amendment");
-          }
-          const replayProjection = await transaction.calendarSessionProjection.findUnique({
-            where: { athleteId_planId_sessionId: { athleteId, planId: replay.planId, sessionId: replay.sessionId } },
-            include: { amendments: { orderBy: [{ revision: "asc" }] } },
-          });
-          return {
-            session: replayProjection ? projectSession(replayProjection) : null,
-            amendment: projectAmendment(replay),
-            reused: true,
-          };
-        }
-
-        const active = await activeProjection(transaction, athleteId);
-        if (!active) throw new CalendarSessionAmendmentError("SESSION_NOT_FOUND", "Active plan session was not found");
-        const plan = safePlan(active, athleteId);
-        let row = await transaction.calendarSessionProjection.findUnique({
-          where: { athleteId_planId_sessionId: { athleteId, planId: plan.id, sessionId: normalizedSessionId } },
-        });
-        if (!row) {
-          const prescribed = plan.workouts.find((workout) => workout.id === normalizedSessionId);
-          if (!prescribed) throw new CalendarSessionAmendmentError("SESSION_NOT_FOUND", "Active plan session was not found");
-          row = await transaction.calendarSessionProjection.create({ data: {
-            athleteId,
-            planId: plan.id,
-            sessionId: prescribed.id,
-            prescribedSession: prescribed,
-            effectiveSession: prescribed,
-            status: "upcoming",
-            revision: plan.revision,
-          } });
-        }
-        if (row.revision !== request.expectedRevision) {
-          throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "The session changed; reload before editing again");
-        }
-        const localToday = localDateInTimezone(this.#now(), plan.timezone);
-        const current = plannedWorkoutSchema.parse(row.effectiveSession);
-        const isPastSession = current.scheduledDate < localToday;
-        const isFutureSession = current.scheduledDate > localToday;
-        if (!isFutureSession && !(isPastSession && request.operation === "skip")) {
-          throw new CalendarSessionAmendmentError(
-            "FUTURE_ONLY",
-            "Only a past session can be marked skipped; all other changes require a future active-plan session",
-          );
-        }
-        if (request.operation === "skip" && await transaction.runSessionMatch?.findFirst({
-          where: { athleteId, planId: plan.id, sessionId: normalizedSessionId, activity: { deletedAt: null } },
-        })) throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "Undo the run match before marking a session skipped.");
-        const changed = applyOperation({ plan, current, status: row.status, request, localToday });
-        const revision = row.revision + 1;
-        const requestedAt = this.#now();
-        const beforeValues = { session: current, status: row.status };
-        const afterValues = { session: changed.session, status: changed.status };
-        const amendment = await transaction.calendarSessionAmendment.create({ data: {
-          athleteId,
-          planId: plan.id,
-          sessionId: normalizedSessionId,
-          revision,
-          operation: request.operation,
-          reason: request.reason,
-          changedFields: changed.changedFields,
-          beforeValues,
-          afterValues,
-          actorUserId: scope.actor.userId,
-          actorKind: "user",
-          requestedAt,
-          idempotencyKey: request.idempotencyKey,
-          requestHash,
-        } });
-        const updated = await transaction.calendarSessionProjection.update({
-          where: { athleteId_planId_sessionId: { athleteId, planId: plan.id, sessionId: normalizedSessionId } },
-          data: { effectiveSession: changed.session, status: changed.status, revision },
-        });
-        const history = [projectAmendment(amendment)];
-        const session = projectSession({ ...updated, amendments: history });
-        await appendCalendarSessionSyncChange(transaction, athleteId, session, requestedAt);
-        return { session, amendment: history[0], reused: false };
-      }, { isolationLevel: "Serializable" });
+      return await this.#prisma.$transaction(
+        (transaction) => this.amendInTransaction(transaction, scope, sessionId, input),
+        { isolationLevel: "Serializable" },
+      );
     } catch (error) {
       if (isPrismaWriteConflict(error)) {
         throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "The session changed; reload before editing again");
@@ -250,6 +188,100 @@ export class PrismaCalendarSessionAmendmentRepository {
       throw error;
     }
   }
+
+  async amendInTransaction(transaction, scope, sessionId, input) {
+    const athleteId = assertAthleteScope(scope);
+    if (scope.actor.credentialKind !== "session") throw new CalendarSessionAmendmentError("SESSION_REQUIRED", "A signed-in owner session is required");
+    return applyAmendmentInTransaction(transaction, scope, athleteId, requiredString(sessionId, "sessionId"), normalizeRequest(input), this.#now);
+  }
+}
+
+async function applyAmendmentInTransaction(transaction, scope, athleteId, normalizedSessionId, request, now) {
+  const requestHash = hashRequest({ sessionId: normalizedSessionId, ...request });
+
+  const replay = await transaction.calendarSessionAmendment.findUnique({
+    where: { athleteId_idempotencyKey: { athleteId, idempotencyKey: request.idempotencyKey } },
+  });
+  if (replay) {
+    if (replay.requestHash !== requestHash) {
+      throw new CalendarSessionAmendmentError("IDEMPOTENCY_CONFLICT", "Idempotency key was already used for a different amendment");
+    }
+    const replayProjection = await transaction.calendarSessionProjection.findUnique({
+      where: { athleteId_planId_sessionId: { athleteId, planId: replay.planId, sessionId: replay.sessionId } },
+      include: { amendments: { orderBy: [{ revision: "asc" }] } },
+    });
+    return {
+      session: replayProjection ? projectSession(replayProjection) : null,
+      amendment: projectAmendment(replay),
+      reused: true,
+    };
+  }
+
+  const active = await activeProjection(transaction, athleteId);
+  if (!active) throw new CalendarSessionAmendmentError("SESSION_NOT_FOUND", "Active plan session was not found");
+  const plan = safePlan(active, athleteId);
+  let row = await transaction.calendarSessionProjection.findUnique({
+    where: { athleteId_planId_sessionId: { athleteId, planId: plan.id, sessionId: normalizedSessionId } },
+  });
+  if (!row) {
+    const prescribed = plan.workouts.find((workout) => workout.id === normalizedSessionId);
+    if (!prescribed) throw new CalendarSessionAmendmentError("SESSION_NOT_FOUND", "Active plan session was not found");
+    row = await transaction.calendarSessionProjection.create({ data: {
+      athleteId,
+      planId: plan.id,
+      sessionId: prescribed.id,
+      prescribedSession: prescribed,
+      effectiveSession: prescribed,
+      status: "upcoming",
+      revision: plan.revision,
+    } });
+  }
+  if (row.revision !== request.expectedRevision) {
+    throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "The session changed; reload before editing again");
+  }
+  const localToday = localDateInTimezone(now(), plan.timezone);
+  const current = plannedWorkoutSchema.parse(row.effectiveSession);
+  const isPastSession = current.scheduledDate < localToday;
+  const isFutureSession = current.scheduledDate > localToday;
+  if (!isFutureSession && !(isPastSession && request.operation === "skip")) {
+    throw new CalendarSessionAmendmentError(
+      "FUTURE_ONLY",
+      "Only a past session can be marked skipped; all other changes require a future active-plan session",
+    );
+  }
+  if (request.operation === "skip" && await transaction.runSessionMatch?.findFirst({
+    where: { athleteId, planId: plan.id, sessionId: normalizedSessionId, activity: { deletedAt: null } },
+  })) throw new CalendarSessionAmendmentError("REVISION_CONFLICT", "Undo the run match before marking a session skipped.");
+  const changed = applyOperation({ plan, current, status: row.status, request, localToday });
+  const revision = row.revision + 1;
+  const requestedAt = now();
+  const beforeValues = { session: current, status: row.status };
+  const afterValues = { session: changed.session, status: changed.status };
+  const amendment = await transaction.calendarSessionAmendment.create({ data: {
+    athleteId,
+    planId: plan.id,
+    sessionId: normalizedSessionId,
+    revision,
+    operation: request.operation,
+    reason: request.reason,
+    changedFields: changed.changedFields,
+    beforeValues,
+    afterValues,
+    actorUserId: scope.actor.userId,
+    actorKind: request.actorKind,
+    requestedAt,
+    idempotencyKey: request.idempotencyKey,
+    requestHash,
+  } });
+  const updated = await transaction.calendarSessionProjection.update({
+    where: { athleteId_planId_sessionId: { athleteId, planId: plan.id, sessionId: normalizedSessionId } },
+    data: { effectiveSession: changed.session, status: changed.status, revision },
+  });
+  const history = [projectAmendment(amendment)];
+  const session = projectSession({ ...updated, amendments: history });
+  await appendCalendarSessionSyncChange(transaction, athleteId, session, requestedAt);
+  return { session, amendment: history[0], reused: false };
+
 }
 
 function reportProjectionReadFailure(operation, error) {
@@ -302,7 +334,7 @@ function normalizeRequest(input) {
   const changes = input?.changes && typeof input.changes === "object" && !Array.isArray(input.changes)
     ? { ...input.changes }
     : {};
-  return { operation, reason, expectedRevision: input.expectedRevision, idempotencyKey, changes };
+  return { operation, reason, expectedRevision: input.expectedRevision, actorKind: input.actorKind === "external-coach" ? "external-coach" : "user", idempotencyKey, changes };
 }
 
 function applyOperation({ plan, current, status, request, localToday }) {
@@ -449,7 +481,10 @@ function requiredString(value, name) {
 }
 
 function hashRequest(request) {
-  return createHash("sha256").update(stableJson(request)).digest("hex");
+  // Keep the pre-existing Calendar amendment idempotency format stable. Audit
+  // actor kind is metadata and must not change user replay hashes.
+  const { actorKind: _actorKind, ...legacyRequest } = request;
+  return createHash("sha256").update(stableJson(legacyRequest)).digest("hex");
 }
 
 function stableJson(value) {

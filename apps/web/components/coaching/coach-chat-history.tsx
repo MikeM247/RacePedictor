@@ -11,7 +11,7 @@ async function read(url: string) {
   return body.data;
 }
 
-export function CoachChatHistory({ open, onClose, returnFocusRef, initialArchive }: { initialArchive?: CoachArchiveSummary | null; open: boolean; onClose: () => void; returnFocusRef?: { readonly current: HTMLElement | null } }) {
+export function CoachChatHistory({ open, onClose, returnFocusRef, initialArchive, previous, onResume }: { previous?: CoachConversationMessage; onResume: () => void; initialArchive?: CoachArchiveSummary | null; open: boolean; onClose: () => void; returnFocusRef?: { readonly current: HTMLElement | null } }) {
   const [items, setItems] = useState<CoachArchiveSummary[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [selected, setSelected] = useState<CoachArchiveSummary | null>(null);
@@ -60,11 +60,12 @@ export function CoachChatHistory({ open, onClose, returnFocusRef, initialArchive
       <button type="button" onClick={() => { epoch.current += 1; setBusy(false); setError(""); setRetry(null); setSelected(null); void loadList(); }}>Back to saved chats</button>
       <h3>{selected.title}</h3><p>Saved {new Date(selected.archivedAt).toLocaleString()} · Read only</p>
       {olderBefore ? <button type="button" disabled={busy} onClick={() => void loadMessages(selected, olderBefore)}>Load earlier messages</button> : null}
-      <ol className="coach-history-messages" aria-label="Saved conversation messages">{messages.map((message) => <li key={message.id}><strong>{message.role === "user" ? "You" : "ORBIT"}</strong><p>{message.text}</p><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time></li>)}</ol>
+      <ol className="coach-history-messages" aria-label="Saved conversation messages">{messages.map((message) => <li key={message.id}><strong>{message.role === "user" ? "You" : "ORBIT"}</strong><p>{message.text}</p>{message.role === "user" && (message.turnState === "failed" || message.turnState === "expired") ? <small>Reply unavailable · {message.turnState}</small> : null}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time></li>)}</ol>
     </> : <>
       <p>Saved discussions are available here for reading.</p>
-      <ul className="coach-history-list">{items.map((archive) => <li key={archive.id}><button type="button" disabled={busy} onClick={() => void loadMessages(archive)}><strong>{archive.title}</strong><time dateTime={archive.archivedAt}>{new Date(archive.archivedAt).toLocaleString()}</time></button></li>)}</ul>
-      {!busy && !error && !items.length ? <p>No previous chats yet.</p> : null}
+      <ul className="coach-history-list">
+        {previous ? <li><button type="button" onClick={onResume}><strong>{previous.text.slice(0, 80)}</strong><time dateTime={previous.createdAt}>{new Date(previous.createdAt).toLocaleString()}</time></button></li> : null}{items.map((archive) => <li key={archive.id}><button type="button" disabled={busy} onClick={() => void loadMessages(archive)}><strong>{archive.title}</strong><time dateTime={archive.archivedAt}>{new Date(archive.archivedAt).toLocaleString()}</time></button></li>)}</ul>
+      {!busy && !error && !previous && !items.length ? <p>No previous chats yet.</p> : null}
       {nextBefore ? <button type="button" disabled={busy} onClick={() => void loadList(nextBefore)}>Load more chats</button> : null}
     </>}
     {busy ? <p role="status">Loading saved chats…</p> : null}

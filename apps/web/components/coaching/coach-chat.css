@@ -71,6 +71,7 @@
 .coach-chat-heading { justify-content: flex-start; padding: 10px 24px; border-bottom: 1px solid #e3e9f2; }
 .coach-chat-heading { flex-wrap: wrap; }
 .coach-history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.coach-history-actions > a { color: #174a8d; background: white; align-self: center; font-size: .8rem; }
 .coach-history-actions button, .coach-history-dialog button { min-height: 44px; padding: 8px 12px; border: 1px solid #bfcde0; border-radius: 8px; background: white; color: #174a8d; font: inherit; font-size: .8rem; cursor: pointer; }
 .coach-history-actions button:focus-visible, .coach-history-dialog button:focus-visible { outline: 3px solid #71a3f5; outline-offset: 2px; }
 .coach-history-actions button:disabled { opacity: .6; cursor: wait; }
@@ -589,4 +590,8 @@
   .coach-v2-return-note { width: 100%; max-width: none; }
   .coach-chat-workspace .coach-chat-heading { flex-wrap: wrap; gap: 10px; }
   .coach-chat-workspace .coach-history-actions { margin-left: auto; justify-content: flex-end; }
+}
+
+@media (min-width: 1200px) {
+  .shared-topnav .coach-mobile-actions-trigger { display: none; }
 }

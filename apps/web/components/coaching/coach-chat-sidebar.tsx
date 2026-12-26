@@ -25,7 +25,8 @@ function ChatIcon() {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3.5 4.5h17v12h-11l-6 5z" /></svg>;
 }
 
-export function CoachChatSidebar({ actorId, ready, generation, messages, timezone, canStart, onNew, onOpen }: {
+export function CoachChatSidebar({ actorId, ready, generation, messages, timezone, canStart, previous, onResume, onNew, onOpen }: {
+  previous?: CoachConversationMessage; onResume: () => void;
   actorId: string | null; ready: boolean; generation: number; messages: CoachConversationMessage[]; timezone: string; canStart: boolean; onNew: () => void; onOpen: (archive: CoachArchiveSummary, trigger: HTMLButtonElement) => void;
 }) {
   const [desktop, setDesktop] = useState(false);
@@ -68,6 +69,8 @@ export function CoachChatSidebar({ actorId, ready, generation, messages, timezon
 
   const firstQuestion = messages.find((item) => item.role === "user");
   const title = firstQuestion?.text.trim() || "Current conversation";
+  const previousTitle = previous?.text.trim().replace(/\s+/gu, " ").slice(0, 80);
+  const showPrevious = previous && (previousTitle + " " + stamp(previous.createdAt, timezone)).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const filtered = items.filter((item) => (item.title + " " + stamp(item.startedAt, timezone)).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <aside className="coach-chat-sidebar" aria-label="Chats">
     <header><h2>Chats</h2><p>ORBIT conversation history</p></header>
@@ -78,11 +81,13 @@ export function CoachChatSidebar({ actorId, ready, generation, messages, timezon
       <div className="coach-sidebar-row coach-sidebar-row--current" aria-current="true"><ChatIcon /><div><strong title={title}>{title}</strong><time dateTime={firstQuestion?.createdAt}>{firstQuestion ? stamp(firstQuestion.createdAt, timezone) : "New discussion"}</time></div></div>
       {groups.map((group) => {
         const entries = filtered.filter((item) => groupFor(item.startedAt, timezone) === group);
-        return entries.length ? <section key={group}><h3>{group}</h3><ul>{entries.map((archive) => <li key={archive.id}><button className="coach-sidebar-row" type="button" onClick={(event) => onOpen(archive, event.currentTarget)}><ChatIcon /><span><strong title={archive.title}>{archive.title}</strong><time dateTime={archive.startedAt}>{stamp(archive.startedAt, timezone)}</time></span></button></li>)}</ul></section> : null;
+        const recent = showPrevious && previous && groupFor(previous.createdAt, timezone) === group;
+        return entries.length || recent ? <section key={group}><h3>{group}</h3><ul>
+          {recent && previous ? <li><button type="button" className="coach-sidebar-row" disabled={!canStart} onClick={onResume}><ChatIcon /><span><strong title={previousTitle}>{previousTitle}</strong><time dateTime={previous.createdAt}>{stamp(previous.createdAt, timezone)}</time></span></button></li> : null}{entries.map((archive) => <li key={archive.id}><button className="coach-sidebar-row" type="button" onClick={(event) => onOpen(archive, event.currentTarget)}><ChatIcon /><span><strong title={archive.title}>{archive.title}</strong><time dateTime={archive.startedAt}>{stamp(archive.startedAt, timezone)}</time></span></button></li>)}</ul></section> : null;
       })}
       {busy ? <p role="status">Loading saved chats…</p> : null}
-      {!busy && !error && ready && !items.length ? <p>No previous chats yet.</p> : null}
-      {!busy && !error && items.length > 0 && !filtered.length ? <p>No matches in loaded chats.</p> : null}
+      {!busy && !error && ready && !previous && !items.length ? <p>No previous chats yet.</p> : null}
+      {!busy && !error && (previous || items.length > 0) && !showPrevious && !filtered.length ? <p>No matches in loaded chats.</p> : null}
       {error ? <div role="alert"><p>Saved chats could not be loaded.</p><button className="coach-sidebar-secondary" type="button" onClick={() => void load(failedBefore ?? undefined)}>Retry</button></div> : null}
       {nextBefore && !error ? <button className="coach-sidebar-secondary" type="button" disabled={busy} onClick={() => void load(nextBefore)}>Load more chats</button> : null}
     </div>

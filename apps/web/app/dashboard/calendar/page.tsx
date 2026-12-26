@@ -12,11 +12,13 @@ export default async function CalendarRoute({ searchParams }: { searchParams: Ca
   const rawActivity = params.activityId;
   const focusSessionId = typeof rawSession === "string" && calendarRecordId.test(rawSession) ? rawSession : undefined;
   const focusActivityId = typeof rawActivity === "string" && calendarRecordId.test(rawActivity) ? rawActivity : undefined;
-  const invalidReference = (rawSession !== undefined && !focusSessionId) || (rawActivity !== undefined && !focusActivityId) || Boolean(focusSessionId && focusActivityId);
-  return <CalendarPage key={JSON.stringify([focusSessionId, focusActivityId, initialDate, params.view])}
+  const focusPlanId = typeof params.planId === "string" && calendarRecordId.test(params.planId) ? params.planId : undefined;
+  const invalidReference = (params.planId !== undefined && (!focusPlanId || !focusSessionId)) || (rawSession !== undefined && !focusSessionId) || (rawActivity !== undefined && !focusActivityId) || Boolean(focusSessionId && focusActivityId);
+  return <CalendarPage key={JSON.stringify([focusSessionId, focusActivityId, focusPlanId, initialDate, params.view])}
     initialDate={initialDate}
     focusSessionId={invalidReference ? undefined : focusSessionId}
     focusActivityId={invalidReference ? undefined : focusActivityId}
+    focusPlanId={focusPlanId}
     invalidReference={invalidReference}
     initialHistory={params.view === "history"}
     onlineMode={shouldRenderOnlineUi(readCloudEnvironment())}

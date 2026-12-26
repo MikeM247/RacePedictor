@@ -146,6 +146,7 @@ export function CoachChatShell() {
   useEffect(() => { setHistoryOpen(false); setSelectedArchive(null); }, [actorId]);
   const [voiceCapabilities, setVoiceCapabilities] = useState<CoachVoiceCapabilities | null>(null);
   const voiceScopeRef = useRef("");
+  const selectedPlanGuard = useRef<{ id: string; planId: string } | null>(null);
 
   function acceptConversation(latest: CoachConversationState) {
     if (latest.generation < generationRef.current) return false;
@@ -266,7 +267,7 @@ export function CoachChatShell() {
   const refreshContext = useCallback(async (nextTopic = topic, nextRecord = selectedRecord) => {
     const epoch = epochRef.current;
     const query = new URLSearchParams({ topic: nextTopic });
-    if (nextRecord) { query.set("recordType", nextRecord.type); query.set("recordId", nextRecord.id); }
+    if (nextRecord) { query.set("recordType", nextRecord.type); query.set("recordId", nextRecord.id); if (selectedPlanGuard.current?.id === nextRecord.id && nextRecord.type === "session") query.set("planId", selectedPlanGuard.current.planId); }
     const result = await requestJson(`/api/v1/coaching/chat/context?${query}`, { cache: "no-store" });
     const latest = validContext(result);
     if (epoch !== epochRef.current || archivingRef.current) return latest;
@@ -328,6 +329,8 @@ export function CoachChatShell() {
         const id = checkInId ?? recordId;
         if ((type !== "activity" && type !== "session") || !id || !calendarRecordId.test(id)) throw new Error("The selected training record is not available.");
         explicit = { type, id };
+        const planId = params.get("planId");
+        if (type === "session" && planId) { if (!calendarRecordId.test(planId)) throw new Error("The selected planned session is not available."); selectedPlanGuard.current = { id, planId }; }
         const returnTo = safeRecoveryPath(params.get("returnTo"), "");
         if (returnTo.startsWith("/dashboard/calendar")) setRecoveryReturn(returnTo);
       }
@@ -343,7 +346,7 @@ export function CoachChatShell() {
         (async () => {
           const query = new URLSearchParams();
           if (selectedTopic) query.set("topic", selectedTopic);
-          if (selected) { query.set("recordType", selected.type); query.set("recordId", selected.id); }
+          if (selected) { query.set("recordType", selected.type); query.set("recordId", selected.id); if (selectedPlanGuard.current?.id === selected.id && selected.type === "session") query.set("planId", selectedPlanGuard.current.planId); }
           return validContext(await requestJson(`/api/v1/coaching/chat/context?${query}`, { cache: "no-store" }));
         })(),
       ]);
@@ -351,6 +354,7 @@ export function CoachChatShell() {
       const savedGeneration = Number(sessionStorage.getItem(`${prefix}${activeAthleteId}.generation`));
       const changedGeneration = (loadedRef.current && latestConversation.generation > generationRef.current) || (savedGeneration > 0 && savedGeneration !== latestConversation.generation);
       if (explicit && (latestContext.selectedRecord?.type !== explicit.type || latestContext.selectedRecord?.id !== explicit.id)) throw new Error("The selected training record is not available.");
+      if (selectedPlanGuard.current && latestContext.selectedSession?.planId !== selectedPlanGuard.current.planId) throw new Error("The selected planned session belongs to a different approved plan.");
       acceptConversation(latestConversation);
       if (changedGeneration && !hasExplicit) {
         setSending(false); setOlderLoading(false); setRecoveryReturn(null);
@@ -452,7 +456,8 @@ export function CoachChatShell() {
 
   function clearExplicitItemLink() {
     const url = new URL(window.location.href);
-    for (const key of ["recordType", "recordId", "activityId"]) url.searchParams.delete(key);
+    selectedPlanGuard.current = null;
+    for (const key of ["recordType", "recordId", "activityId", "planId"]) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }
 

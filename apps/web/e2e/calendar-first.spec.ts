@@ -35,7 +35,7 @@ async function fixture(page: Page) {
     if (activity) return route.fulfill(reply({ activity: { ...activity, sourceType: "manual", endedAt: `${date}T05:30:00.000Z`, elevationLossM: 20, dedupeHash: "a".repeat(64), createdAt: `${date}T06:00:00.000Z`, splits: [], routeSignature: null } }));
     return route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Activity not found" } } });
   });
-  await page.route("**/api/v1/dashboard/training-summary", route => route.fulfill(reply({ timezone: "Africa/Johannesburg", lastRun: { status: "ready", item: { id: run.id, title: run.title, date, detail: "5.1 km" } }, nextSession: { status: "ready", item: { id: next.id, title: next.title, date: movedDate, detail: "8 km" } } })));
+  await page.route("**/api/v1/dashboard/training-summary", route => route.fulfill(reply({ timezone: "Africa/Johannesburg", lastRun: { status: "ready", item: { id: run.id, title: run.title, date, detail: "5.1 km" } }, nextSession: { status: "ready", item: { id: next.id, planId: plan.id, title: next.title, date: movedDate, detail: "8 km" } } })));
   await page.route("**/api/v1/coaching/chat/conversation", route => route.fulfill(reply({ generation: 1, sequence: 0, messages: [], hasOlder: false, oldestSequence: null, currentTurn: null })));
   await page.route("**/api/v1/coaching/chat/history", route => route.fulfill(reply({ items: [], nextBefore: null })));
   const nextContext = { id: next.id, planId: plan.id, date: movedDate, title: next.title, kind: "run", status: "upcoming", revision: 3, purpose: "Base", prescription: "Run easy", durationMinutes: 45, distanceMeters: 8000, startTime: null, cautions: [], warnings: [] };
@@ -70,10 +70,10 @@ for (const width of [1440, 390]) test(`Calendar-first Home and contextual Coach 
   await expect(page).toHaveURL(/\/dashboard(?:\?|$)/);
   await expect(page.locator("#home-next-action")).toBeVisible();
   await page.locator("#home-next-action").click();
-  await expect(page).toHaveURL(/plannedSessionId=next-plan/);
+  await expect(page).toHaveURL(/plannedSessionId=next-plan.*planId=current-plan/);
   await expect(detail.getByText("Moved prescribed 8K", { exact: true }).first()).toBeVisible();
   await detail.getByRole("link", { name: "Ask AI Coach about this planned session" }).click();
-  await expect(page).toHaveURL(/recordId=next-plan/);
+  await expect(page).toHaveURL(/recordId=next-plan.*planId=current-plan/);
   await expect(page.getByText("Exact selected record")).toBeVisible();
   expect(writes).toEqual([]);
 });
@@ -101,6 +101,8 @@ test("legacy URLs, history filtering, unmatched and moved items share one Calend
   await expect(page).toHaveURL(/plannedSessionId=next-plan/);
   await page.goto("/dashboard/activities?activityId=foreign-run");
   await expect(dialog.getByRole("alert")).toContainText("This activity is no longer available");
+  await page.goto("/dashboard/calendar?date=2027-01-02&plannedSessionId=next-plan&planId=previous-plan");
+  await expect(dialog.getByRole("alert")).toContainText("different approved plan");
   await page.goto("/dashboard/calendar?date=2026-12-01&plannedSessionId=foreign-plan");
   await expect(dialog.getByRole("alert")).toContainText("no longer available");
   expect(writes).toEqual([]);

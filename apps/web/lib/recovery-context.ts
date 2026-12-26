@@ -45,7 +45,7 @@ export function safeRecoveryPath(value: string | null | undefined, fallback = "/
     const url = new URL(value, "https://racepredictor.invalid");
     if (url.origin !== "https://racepredictor.invalid" || !allowedPaths.has(url.pathname)) return fallback;
     const result = new URLSearchParams();
-    for (const key of ["activityId", "recovery", "session", "plannedSessionId"] as const) {
+    for (const key of ["activityId", "recovery", "session", "plannedSessionId", "planId"] as const) {
       const candidate = url.searchParams.get(key);
       if (candidate && candidate.length <= 128 && /^[A-Za-z0-9:_-]+$/u.test(candidate)) result.set(key, candidate);
     }

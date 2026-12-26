@@ -239,7 +239,7 @@ export async function resolveCoachContext(
   const actions: CoachContext["actions"] = [{ label: "View race plan", href: "/dashboard/plan", kind: "plan" }];
   if (latestActivity) actions.push({ label: latestSummary === newest ? "View last activity" : "View activity", href: `/dashboard/calendar?activityId=${encodeURIComponent(latestActivity.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "activity" });
   const actionSession = selectedSession ?? selectedNext;
-  if (actionSession) actions.push({ label: selectedSession ? "View selected session" : "View next session", href: `/dashboard/calendar?date=${encodeURIComponent(actionSession.date)}&plannedSessionId=${encodeURIComponent(actionSession.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "session" });
+  if (actionSession) actions.push({ label: selectedSession ? "View selected session" : "View next session", href: `/dashboard/calendar?date=${encodeURIComponent(actionSession.date)}&plannedSessionId=${encodeURIComponent(actionSession.id)}&planId=${encodeURIComponent(actionSession.planId)}&returnTo=%2Fdashboard%2Fcoach`, kind: "session" });
   else actions.push({ label: "Open Calendar", href: `/dashboard/calendar?date=${encodeURIComponent(localDate)}`, kind: "calendar" });
   actions.push({ label: "Add wellbeing check-in", href: "/dashboard/coach#wellbeing", kind: "wellbeing" });
 

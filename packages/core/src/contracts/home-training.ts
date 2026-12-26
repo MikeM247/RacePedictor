@@ -1,6 +1,7 @@
 import { z } from "zod";
 export const homeTrainingItemSchema = z.object({
   id: z.string(),
+  planId: z.string().optional(),
   title: z.string(),
   date: z.string().nullable(),
   detail: z.string(),

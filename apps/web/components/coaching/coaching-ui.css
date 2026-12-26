@@ -683,3 +683,6 @@
 .calendar-history-view .activities-toolbar { flex-wrap:wrap; min-height:0; padding:12px 0; }
 .calendar-coach-action { margin:8px 0; }
 @media(max-width:767px) { .calendar-workspace-views { padding:0 8px; } .calendar-history-view .activity-row { min-width:0; } }
+
+.calendar-detail-actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+.calendar-detail-actions .calendar-coach-action { margin:0; }

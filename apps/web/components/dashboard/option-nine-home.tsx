@@ -755,7 +755,7 @@ function HomeTrainingCard({
   const href = item
     ? kind === "last"
       ? `/dashboard/calendar?activityId=${encodeURIComponent(item.id)}&date=${item.date}&returnTo=%2Fdashboard`
-      : `/dashboard/calendar?date=${item.date}&plannedSessionId=${encodeURIComponent(item.id)}&returnTo=%2Fdashboard`
+      : `/dashboard/calendar?date=${item.date}&plannedSessionId=${encodeURIComponent(item.id)}${item.planId ? "&planId=" + encodeURIComponent(item.planId) : ""}&returnTo=%2Fdashboard`
     : kind === "last"
       ? "/dashboard/calendar?view=history"
       : "/dashboard/calendar";

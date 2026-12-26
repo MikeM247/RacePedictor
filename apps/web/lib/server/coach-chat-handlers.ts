@@ -100,6 +100,8 @@ export async function handleCoachContext(security: SensitiveRouteContext, reques
       selectedRecord,
       canSend: environment.features.coachChat && Boolean(process.env.OPENAI_API_KEY),
     });
+    const expectedPlanId = params.get("planId");
+    if (expectedPlanId && (selectedRecord?.type !== "session" || context.selectedSession?.planId !== expectedPlanId)) throw new CoachContextRecordNotFoundError();
     return success(coachContextSchema.parse(context));
   } catch (error) { throw mapChatError(error); }
 }

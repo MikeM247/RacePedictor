@@ -1146,12 +1146,16 @@ for (const width of [1440, 390]) test(`fresh Coach entry keeps retryable history
   });
   const input = page.getByRole("textbox", { name: "Message ORBIT" });
   const transcript = page.locator(".coach-transcript");
+  const savedReply = page.getByText("Your message is saved. Retry this reply or ask another question.", { exact: true });
   await page.goto("/dashboard/coach");
   await input.fill("New question");
+  await expect(savedReply).toHaveCount(0);
+  await expect(page.locator(".coach-chat-panel [role=alert]")).toHaveCount(0);
   await page.reload();
   await expect(input).toHaveValue("New question");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(transcript).not.toContainText(old.text);
+  await expect(savedReply).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry reply" })).toHaveCount(0);
   if (width === 390) {
     await page.getByRole("button", { name: "Conversation actions" }).click();
@@ -1162,6 +1166,7 @@ for (const width of [1440, 390]) test(`fresh Coach entry keeps retryable history
     await resumeLatest(page);
   }
   await expect(transcript).toContainText(old.text);
+  await expect(savedReply).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry reply" })).toBeVisible();
   await page.reload();
   await expect(input).toHaveValue("New question");

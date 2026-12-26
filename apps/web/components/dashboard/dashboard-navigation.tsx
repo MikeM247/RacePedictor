@@ -45,7 +45,7 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
       <header className="shared-topnav">
         <button ref={menuTriggerRef} type="button" className="shared-menu-trigger" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
         <nav className="shared-nav-links" aria-label="Main navigation">{primaryLinks.map(link => renderLink(link))}</nav>
-        <div className="shared-nav-utility">{environmentBadge}<time>{date}</time>{secondaryLinks.map(link => renderLink(link))}</div>
+        <div className="shared-nav-utility">{mobileActions}{environmentBadge}<time>{date}</time>{secondaryLinks.map(link => renderLink(link))}</div>
       </header>
       <nav className="shared-mobile-nav" aria-label="Mobile navigation">{primaryLinks.map(link => renderLink(link))}</nav>
       <NativeModal open={mobileMenuOpen} titleId="dashboard-mobile-navigation-title" onClose={() => setMobileMenuOpen(false)} returnFocusRef={menuTriggerRef} className="dashboard-mobile-nav-dialog">
@@ -77,7 +77,14 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
         title={link.page === "settings" && !drawer ? "Settings" : undefined}
         id={link.page === "readiness" ? drawer ? "mobile-view-readiness" : "view-readiness" : undefined}
         aria-current={current ? "page" : undefined}
-        onClick={drawer ? () => setMobileMenuOpen(false) : undefined}
+        onClick={(event) => {
+          if (drawer) setMobileMenuOpen(false);
+          // A deliberate Coach navigation is a new entry even from a deep-linked discussion.
+          if (current && link.page === "coach" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+            event.preventDefault();
+            window.location.assign(link.href);
+          }
+        }}
       >
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={path} /></svg>
         {link.page === "settings" && !drawer ? null : <span>{link.label}</span>}

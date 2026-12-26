@@ -40,6 +40,10 @@ async function mockSession(page: Page) {
   await page.route("**/api/v1/auth/session", (route) => route.fulfill({ json: { data: { authenticated: true, actor: { userId: "owner_test", activeAthleteId: "athlete_test", credentialKind: "session" }, reason: null } } }));
 }
 
+async function resumeLatest(page: Page) {
+  await page.locator(".coach-chat-sidebar section button").first().click();
+}
+
 async function confirmAndStartNewChat(page: Page) {
   await page.getByRole("button", { name: "Clear chat", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "Clear this chat?" });
@@ -62,6 +66,7 @@ test("complete Coach panel fits desktop viewports and bounds long drafts", async
   for (const viewport of [{ width: 1366, height: 768 }, { width: 1896, height: 910 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/dashboard/coach");
+    await resumeLatest(page);
     await expect(page.getByText("Ready", { exact: true })).toBeVisible();
     await page.getByRole("textbox", { name: "Message ORBIT" }).fill("Draft line\n".repeat(150));
     await expect.poll(() => page.locator(".coach-chat-panel").evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(viewport.height);
@@ -215,6 +220,7 @@ test("Clear chat archives a pending discussion, keeps the draft and opens read-o
   await page.route("**/api/v1/coaching/chat/history", (route) => route.fulfill({ json: { data: { items: archived ? [summary] : [], nextBefore: null } } }));
   await page.route("**/api/v1/coaching/chat/history/archive_saved", (route) => route.fulfill({ json: { data: { archive: summary, messages: [{ ...original, turnState: "abandoned" }], hasOlder: false, oldestSequence: 1 } } }));
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const composer = page.getByRole("textbox", { name: "Message ORBIT" });
   await composer.fill("Keep this unsent question.");
   await confirmAndStartNewChat(page);
@@ -252,6 +258,7 @@ test("Clear without saving removes the current discussion and unsent draft but k
   });
   await page.route("**/api/v1/coaching/chat/history", (route) => route.fulfill({ json: { data: { items: [], nextBefore: null } } }));
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const composer = page.getByRole("textbox", { name: "Message ORBIT" });
   await composer.fill("Discard this unsent draft");
   await confirmDiscardChat(page);
@@ -277,6 +284,7 @@ test("failed discard retains the draft and retries with the same expected state"
     return route.fulfill({ json: { data: { conversation: { ...conversation(), generation: 2 } } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const composer = page.getByRole("textbox", { name: "Message ORBIT" });
   await composer.fill("Do not lose this draft");
   await confirmDiscardChat(page);
@@ -319,6 +327,7 @@ test("a stale discard asks for a fresh choice before clearing the updated discus
     return route.fulfill({ json: { data: { conversation: state } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   await confirmDiscardChat(page);
   const conflictAlert = page.locator(".coach-v2-main .coach-v2-error[role=\"alert\"]").filter({ hasText: "The discussion changed" });
   await expect(conflictAlert).toContainText("Review the latest messages before choosing again.");
@@ -331,7 +340,7 @@ test("a stale discard asks for a fresh choice before clearing the updated discus
 
 test("discard synchronizes tabs while preserving the other tab's draft", async ({ page, context: browserContext }) => {
   let state = conversation([message("discard_shared", 1, "user", "A shared discussion to discard", "completed")]);
-  await browserContext.route("**/api/v1/auth/session", (route) => route.fulfill({ json: { data: { authenticated: true, actor: { activeAthleteId: "athlete_test", credentialKind: "session" } } } }));
+  await browserContext.route("**/api/v1/auth/session", (route) => route.fulfill({ json: { data: { authenticated: true, actor: { userId: "owner_test", activeAthleteId: "athlete_test", credentialKind: "session" } } } }));
   await browserContext.route("**/api/v1/coaching/chat/context**", (route) => route.fulfill({ json: { data: context("general") } }));
   await browserContext.route("**/api/v1/coaching/chat/conversation", (route) => route.fulfill({ json: { data: state } }));
   await browserContext.route("**/api/v1/coaching/chat/conversation/discard", (route) => {
@@ -339,6 +348,7 @@ test("discard synchronizes tabs while preserving the other tab's draft", async (
     return route.fulfill({ json: { data: { conversation: state } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const second = await browserContext.newPage();
   await second.goto("/dashboard/coach");
   await page.getByRole("textbox", { name: "Message ORBIT" }).fill("Clear this tab's draft");
@@ -365,6 +375,7 @@ test("failed archive retains transcript and draft and retries the same request i
     await route.fulfill({ status: 503, json: { error: { message: "Synthetic database outage" } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   await page.getByRole("textbox", { name: "Message ORBIT" }).fill("Do not lose this draft");
   await confirmAndStartNewChat(page);
   await expect(page.getByRole("region", { name: "Conversation with ORBIT" }).getByRole("alert")).toContainText("Your messages and draft are kept here");
@@ -376,7 +387,7 @@ test("failed archive retains transcript and draft and retries the same request i
 
 test("archiving synchronizes tabs without discarding either draft", async ({ page, context: browserContext }) => {
   let state = conversation([message("shared_message", 1, "user", "A shared discussion", "completed")]);
-  await browserContext.route("**/api/v1/auth/session", (route) => route.fulfill({ json: { data: { authenticated: true, actor: { activeAthleteId: "athlete_test", credentialKind: "session" } } } }));
+  await browserContext.route("**/api/v1/auth/session", (route) => route.fulfill({ json: { data: { authenticated: true, actor: { userId: "owner_test", activeAthleteId: "athlete_test", credentialKind: "session" } } } }));
   await browserContext.route("**/api/v1/coaching/chat/context**", (route) => route.fulfill({ json: { data: context("general") } }));
   await browserContext.route("**/api/v1/coaching/chat/conversation", (route) => route.fulfill({ json: { data: state } }));
   await browserContext.route("**/api/v1/coaching/chat/conversation/archive", (route) => {
@@ -384,6 +395,7 @@ test("archiving synchronizes tabs without discarding either draft", async ({ pag
     return route.fulfill({ json: { data: { archive: { id: "shared_archive", generation: 1, title: "A shared discussion", startedAt: now, archivedAt: now, finalSequence: 1 }, conversation: state } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const second = await browserContext.newPage();
   await second.goto("/dashboard/coach");
   await page.getByRole("textbox", { name: "Message ORBIT" }).fill("First tab draft");
@@ -410,6 +422,7 @@ test("a late retry response cannot replace the new discussion or its draft", asy
     return route.fulfill({ json: { data: { archive: { id: "late_archive", generation: 1, title: "A saved failed question", startedAt: now, archivedAt: now, finalSequence: 1 }, conversation: state } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   await page.getByRole("button", { name: "Retry reply" }).click();
   await expect.poll(() => retryStarted).toBe(true);
   await confirmAndStartNewChat(page);
@@ -504,7 +517,7 @@ test("online Coach reflects on a real activity, completes a reply, restores a ta
   await expect(page.getByRole("main", { name: "Coach chat" })).toBeVisible();
 
   await composer.fill("Keep this draft while I check the plan.");
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("racepredictor.coach.v2.athlete_test.draft"))).toBe("Keep this draft while I check the plan.");
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.startsWith("racepredictor.coach.v2.athlete_test.draft.") && k.endsWith("]")) ?? ""))).toBe("Keep this draft while I check the plan.");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Message ORBIT" })).toHaveValue("Keep this draft while I check the plan.");
   await page.setViewportSize({ width: 320, height: 760 });
@@ -531,7 +544,7 @@ test("Home and Coach are separate destinations and Orbit opens chat without send
   await page.route("**/api/v1/coaching/race-history", (route) => route.fulfill({ json: { data: { items: [], publishedAt: null } } }));
   await page.route("**/api/v1/dashboard/appearance", (route) => route.fulfill({ json: { data: { heroImageUrl: "/road-to-comrades-v2.webp" } } }));
   await page.goto("/dashboard");
-  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  const nav = page.getByRole("navigation", { name: /^(Primary|Main) navigation$/ });
   await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "Coach", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Talk to Orbit" }).click();
@@ -565,6 +578,7 @@ test("Coach topic, selected record, unsent draft and transcript position survive
   await page.route("**/api/v1/dashboard/appearance", (route) => route.fulfill({ json: { data: { heroImageUrl: "/road-to-comrades-v2.webp" } } }));
 
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   await expect(page.getByText("Ready", { exact: true })).toBeVisible();
   const prepare = page.getByRole("button", { name: "Prepare for next training" });
   await prepare.click();
@@ -572,21 +586,23 @@ test("Coach topic, selected record, unsent draft and transcript position survive
   await expect(page.locator(".coach-context-row > strong").filter({ hasText: "Easy run" })).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message ORBIT" });
   await composer.fill("Keep this question while I revisit my goal.");
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("racepredictor.coach.v2.athlete_test.draft"))).toBe("Keep this question while I revisit my goal.");
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.startsWith("racepredictor.coach.v2.athlete_test.draft.") && k.endsWith("]")) ?? ""))).toBe("Keep this question while I revisit my goal.");
   const transcript = page.getByRole("list", { name: "Conversation messages" });
   await transcript.evaluate((node) => { node.scrollTop = 140; node.dispatchEvent(new Event("scroll")); });
-  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("racepredictor.coach.v2.athlete_test.scrollTop")))).toBeGreaterThan(100);
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("racepredictor.coach.v2.athlete_test.topic"))).toBe("prepare");
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("racepredictor.coach.v2.athlete_test.record"))).toContain('"session_next_01"');
+  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.endsWith(".scrollTop")) ?? "")))).toBeGreaterThan(100);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.endsWith(".topic")) ?? ""))).toBe("prepare");
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.endsWith(".record")) ?? ""))).toContain('"session_next_01"');
 
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("navigation", { name: /^(Primary|Main) navigation$/ }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/?$/u);
-  await expect(page.getByRole("heading", { name: "Build toward Comrades", level: 2 })).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Coach", exact: true }).click();
+  await expect(page.getByRole("link", { name: /Talk to Orbit/i })).toBeVisible();
+  await page.getByRole("navigation", { name: /^(Primary|Main) navigation$/ }).getByRole("link", { name: "Coach", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/coach$/u);
   await expect(page.getByRole("button", { name: "Prepare for next training" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".coach-context-row > strong").filter({ hasText: "Easy run" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message ORBIT" })).toHaveValue("Keep this question while I revisit my goal.");
+  await expect(transcript.locator(".coach-message")).toHaveCount(0);
+  await resumeLatest(page);
   await expect.poll(() => page.getByRole("list", { name: "Conversation messages" }).evaluate((node) => node.scrollTop)).toBeGreaterThan(100);
 });
 
@@ -604,6 +620,7 @@ test("failed reply can be retried without duplicating its saved athlete message"
     await route.fulfill({ json: { data: { turn: { id: "coach_turn_failed", state: "completed", attempt: 2, messageSaved: true, retryable: false }, userMessage: saved, assistantMessage: assistant, failure: null } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   await expect(page.getByRole("button", { name: "Retry reply" })).toBeVisible();
   await page.getByRole("button", { name: "Retry reply" }).click();
   await expect(page.getByText(/The current prescription is 40 minutes/u)).toBeVisible();
@@ -622,6 +639,7 @@ test("long history preserves reading position, supports image fallback and a key
     return route.fulfill({ json: { data: { ...conversation(messages, { id: "long_turn", state: processing ? "processing" : "completed", attempt: 1, safeErrorCode: null, messageSaved: true, retryable: false }), hasOlder: true } } });
   });
   await page.goto("/dashboard/coach");
+  await resumeLatest(page);
   const transcript = page.getByRole("list", { name: "Conversation messages" });
   await expect(transcript.locator(".coach-message")).toHaveCount(40);
   await transcript.evaluate((node) => { node.scrollTop = 120; });
@@ -1067,6 +1085,7 @@ test("desktop ORBIT chat rail aligns to navigation and reads dated chats safely"
   await sidebar.getByRole("button", { name: "Retry" }).click();
   await expect(savedChat).toBeVisible();
   await expect(savedChat.locator("time")).toHaveAttribute("datetime", now);
+  await sidebar.getByRole("button", { name: /How was my run/ }).click();
   await expect(sidebar.locator("[aria-current=true]")).toContainText("How was my run?");
   for (const width of [1920, 1440, 1200]) {
     await page.setViewportSize({ width, height: 900 });
@@ -1103,4 +1122,91 @@ test("desktop ORBIT chat rail aligns to navigation and reads dated chats safely"
   await expect(sidebar).toBeHidden();
   await expect(page.locator(".shared-mobile-nav")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message ORBIT" })).toBeVisible();
+});
+
+for (const width of [1440, 390]) test(`fresh Coach entry keeps retryable history until first send at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 880 });
+  await mockSession(page);
+  const old = message("november", 1, "user", "November recovery check-in", "failed");
+  let state = conversation([old], { id: "november_turn", state: "failed", attempt: 1, safeErrorCode: "PROVIDER_TIMEOUT", messageSaved: true, retryable: true });
+  const writes: string[] = [];
+  await page.route("**/api/v1/coaching/chat/context**", route => route.fulfill({ json: { data: context("reflect") } }));
+  await page.route("**/api/v1/coaching/chat/conversation", route => route.fulfill({ json: { data: state } }));
+  await page.route("**/api/v1/coaching/chat/conversation/archive", async route => {
+    writes.push("archive");
+    expect(route.request().postDataJSON()).toMatchObject({ expectedGeneration: 1, expectedSequence: 1 });
+    state = { ...conversation(), generation: 2 };
+    await route.fulfill({ json: { data: { archive: { id: "saved_nov", generation: 1, title: old.text, startedAt: now, archivedAt: now, finalSequence: 1 }, conversation: state } } });
+  });
+  await page.route("**/api/v1/coaching/chat/turns", async route => {
+    writes.push("send");
+    expect(route.request().postDataJSON()).toMatchObject({ expectedGeneration: 2, expectedSequence: 0, text: "New question" });
+    state = { ...conversation([{ ...message("new_question", 1, "user", "New question", "completed"), generation: 2 }]), generation: 2 };
+    await route.fulfill({ json: { data: {} } });
+  });
+  const input = page.getByRole("textbox", { name: "Message ORBIT" });
+  const transcript = page.locator(".coach-transcript");
+  const savedReply = page.getByText("Your message is saved. Retry this reply or ask another question.", { exact: true });
+  await page.goto("/dashboard/coach");
+  await input.fill("New question");
+  await expect(savedReply).toHaveCount(0);
+  await expect(page.locator(".coach-chat-panel [role=alert]")).toHaveCount(0);
+  await page.reload();
+  await expect(input).toHaveValue("New question");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(transcript).not.toContainText(old.text);
+  await expect(savedReply).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry reply" })).toHaveCount(0);
+  if (width === 390) {
+    await page.getByRole("button", { name: "Conversation actions" }).click();
+    await page.getByRole("button", { name: /Previous chats/ }).click();
+    await page.getByRole("button", { name: /November recovery/ }).click();
+  } else {
+    await page.getByRole("searchbox").fill("november");
+    await resumeLatest(page);
+  }
+  await expect(transcript).toContainText(old.text);
+  await expect(savedReply).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry reply" })).toBeVisible();
+  await page.reload();
+  await expect(input).toHaveValue("New question");
+  expect(writes).toEqual([]);
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(transcript).toContainText("New question");
+  await expect(transcript).not.toContainText(old.text);
+  expect(writes).toEqual(["archive", "send"]);
+});
+
+test("Coach drafts stay with their owner and entry, and an archive conflict never sends into old history", async ({ page }) => {
+  await mockSession(page);
+  let owner = "one";
+  let sends = 0;
+  await page.route("**/api/v1/auth/session", route => route.fulfill({ json: { data: {
+    authenticated: true, actor: { userId: owner, activeAthleteId: "shared_scope", credentialKind: "session" },
+  } } }));
+  await page.route("**/api/v1/coaching/chat/context**", route => route.fulfill({ json: { data: context("reflect") } }));
+  const saved = conversation([message("old", 1, "user", "Old history", "completed")]);
+  await page.route("**/api/v1/coaching/chat/conversation", route => route.fulfill({ json: { data: saved } }));
+  await page.route("**/api/v1/coaching/chat/conversation/archive", route => route.fulfill({ status: 409, json: { error: { message: "Discussion changed" } } }));
+  await page.route("**/api/v1/coaching/chat/turns", route => { sends++; return route.abort(); });
+  const input = page.getByRole("textbox", { name: "Message ORBIT" });
+  await page.goto("/dashboard/coach");
+  await input.fill("Keep this question");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Discussion changed")).toBeVisible();
+  await expect(input).toHaveValue("Keep this question");
+  await page.goto("/dashboard/coach?recordType=activity&recordId=activity_latest_01");
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveValue("");
+  await input.fill("Activity question");
+  await page.goBack();
+  await expect(input).toHaveValue("Keep this question");
+  owner = "two";
+  await page.reload();
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveValue("");
+  owner = "one";
+  await page.reload();
+  await expect(input).toHaveValue("Keep this question");
+  expect(sends).toBe(0);
 });

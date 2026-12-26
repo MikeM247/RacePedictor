@@ -18,7 +18,7 @@ const overview = {
 
 const routes = [
   ["/dashboard", "Home"],
-  ["/dashboard/activities", "Training"],
+  ["/dashboard/activities", "Calendar"],
   ["/dashboard/plan", "Plan"],
   ["/dashboard/calendar", "Calendar"],
   ["/dashboard/data-quality", "Data Quality"],

@@ -128,3 +128,36 @@ test("check-ins use the effective local day and recheck changes before accepting
   await checkInTransaction(db, scope, decision);
   assert.deepEqual(links, [{ userId: actor.userId, athleteId: scope.athleteId, activityId: activity.id, planId: plan.id, sessionId: "easy" }]);
 });
+
+
+test("Calendar-selected older or skipped session remains distinct from the true up-next session", async () => {
+  const planned = (id: string, date: string, status: string, completion?: { id: string; activityId: string }) => ({
+    id, planId: "plan", effectiveDate: date, prescribedDate: "2026-12-21", title: id, kind: "run", status,
+    revision: 3, purpose: "Base", prescription: "Easy pace", durationMinutes: 40, distanceMeters: 6000,
+    cautions: [], warnings: [], completion,
+  });
+  const selected = planned("past", "2026-12-22", "skipped");
+  const matched = planned("matched", "2026-12-23", "upcoming", { id: "match", activityId: "actual" });
+  const next = planned("next", "2026-12-27", "upcoming");
+  const activity = { id: "actual", title: "Actual", sport: "run", distanceM: 5100, elapsedTimeS: 1800, avgPaceSecPerKm: 353, occurredAt: "2026-12-23T08:00:00Z" };
+  const composition = {
+    coachChat: { getConversationMarker: async () => ({}) },
+    coaching: { getActivePlan: async (s: typeof scope) => { assert.equal(s, scope); return { id: "plan", startsOn: "2026-12-20", endsOn: "2026-12-30", timezone: "Africa/Johannesburg", version: 2, approval: { contentHash: "a".repeat(64) }, workouts: [] }; } },
+    calendarSessions: { listActiveCalendar: async (s: typeof scope) => { assert.equal(s, scope); return [selected, matched, next]; } },
+    activities: { list: async () => ({ items: [activity] }), findById: async () => null, currentRevision: async () => 1 },
+    activityReviews: { get: async () => ({ status: "unavailable" }) },
+    journal: { listWellbeing: async () => [] },
+  } as unknown as CloudReadComposition;
+  const now = new Date("2026-12-26T08:00:00Z");
+  const context = await resolveCoachContext(composition, scope, { topic: "prepare", selectedRecord: { type: "session", id: "past" }, now });
+  assert.equal(context.selectedRecord?.id, "past");
+  assert.equal(context.selectedSession?.id, "past");
+  assert.equal(context.selectedSession?.revision, 3);
+  assert.equal(context.selectedSession?.status, "skipped");
+  assert.equal(context.nextSession?.id, "next");
+  assert.match(context.opening.text, /past.*2026-12-22.*skipped/);
+  const reflection = await resolveCoachContext(composition, scope, { topic: "reflect", selectedRecord: { type: "activity", id: "actual" }, now });
+  assert.equal(reflection.matchedSession?.id, "matched");
+  assert.equal(reflection.matchedSession?.completionActivityId, "actual");
+  await assert.rejects(resolveCoachContext(composition, scope, { topic: "prepare", selectedRecord: { type: "session", id: "foreign" }, now }), CoachContextRecordNotFoundError);
+});

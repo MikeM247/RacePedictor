@@ -66,7 +66,7 @@ const currentScreenRoutes = [
   { href: "/dashboard", heading: "Home", nav: "Home" },
   { href: "/dashboard/calendar", heading: "Calendar", nav: "Calendar" },
   { href: "/dashboard/plan", heading: "Plan", nav: null },
-  { href: "/dashboard/activities", heading: "Training", nav: null },
+  { href: "/dashboard/activities", heading: "Calendar", nav: "Calendar" },
   { href: "/dashboard/data-quality", heading: "Data Quality", nav: null },
   { href: "/dashboard/settings", heading: "Settings", nav: "Settings" },
 ] as const;
@@ -1093,7 +1093,7 @@ test("local Activities filters imported history and restores selected-row focus 
   const telemetry = page.locator("details.detail-disclosure").filter({ hasText: "Additional telemetry" });
   await telemetry.locator("summary").click();
   await expect(telemetry.getByText("No additional telemetry was included in this activity.")).toBeVisible();
-  await page.getByRole("button", { name: "Back to Training" }).click();
+  await page.getByRole("button", { name: /Back to activity history/ }).click();
   await expect(activityRow).toBeVisible();
   await expect(activityRow).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

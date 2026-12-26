@@ -420,6 +420,22 @@ export async function handleCloudPlanActivation(
   }
 }
 
+/** Resolve a stable planned-session ID after a move or a stale bookmark.
+ * Never return a replacement session, even if another workout shares its date. */
+export async function handleCloudCalendarSessionLocation(
+  security: SensitiveRouteContext, sessionId: string, getComposition: GetCloudReadComposition = getCloudReadComposition,
+) {
+  const scope = requireOwnerScope(security);
+  if (!/^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/u.test(sessionId)) throw new ApiHttpError(404, "NOT_FOUND", "Planned session not found");
+  const composition = getComposition();
+  const plan = await safelyReadCoaching(() => composition.coaching.getActivePlan(scope));
+  if (!plan) throw new ApiHttpError(404, "NOT_FOUND", "Planned session not found");
+  const sessions = await safelyReadCoaching(() => composition.calendarSessions.listActiveCalendar(scope, { from: plan.startsOn, to: plan.endsOn }));
+  const session = sessions.find(candidate => candidate.id === sessionId);
+  if (!session) throw new ApiHttpError(404, "NOT_FOUND", "Planned session not found");
+  return success({ id: session.id, date: session.effectiveDate });
+}
+
 export async function handleCloudCalendar(
   security: SensitiveRouteContext,
   request: Request,

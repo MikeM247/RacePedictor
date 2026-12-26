@@ -672,3 +672,14 @@
 .calendar-run-match summary, .calendar-run-match button { cursor: pointer; min-height: 44px; padding-block: 10px; }
 .calendar-run-match summary { color: #91dbf6; }
 .calendar-run-match .button { width: 100%; white-space: normal; overflow-wrap: anywhere; margin-top: 6px; height: auto; }
+
+/* Calendar owns both schedule and the existing imported-activity history. */
+.calendar-workspace-views { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px; }
+.calendar-workspace-views button[aria-pressed="true"] { border-color:var(--rp-cyan,#65dce6); color:var(--rp-cyan,#65dce6); }
+.calendar-month-workspace[hidden] { display:none !important; }
+.calendar-month-workspace:not([hidden]) { display:contents; }
+.calendar-history-view.activities-layout { display:block; min-height:0; padding:0; }
+.calendar-history-view .activity-browser { grid-template-columns:minmax(0,1fr); }
+.calendar-history-view .activities-toolbar { flex-wrap:wrap; min-height:0; padding:12px 0; }
+.calendar-coach-action { margin:8px 0; }
+@media(max-width:767px) { .calendar-workspace-views { padding:0 8px; } .calendar-history-view .activity-row { min-width:0; } }

@@ -39,27 +39,31 @@ const maxAgeMs = 2 * 60 * 60 * 1000;
 const allowedPaths = new Set(["/dashboard", "/dashboard/coach", "/dashboard/readiness", "/dashboard/activities", "/dashboard/calendar", "/dashboard/plan", "/dashboard/data-quality", "/dashboard/settings"]);
 const ids = /^[A-Za-z0-9_-]{8,96}$/u;
 
-export function safeRecoveryPath(value: string | null | undefined, fallback = "/dashboard/activities") {
+export function safeRecoveryPath(value: string | null | undefined, fallback = "/dashboard/calendar?view=history") {
   if (!value || value.length > 500 || value.includes("\\")) return fallback;
   try {
     const url = new URL(value, "https://racepredictor.invalid");
     if (url.origin !== "https://racepredictor.invalid" || !allowedPaths.has(url.pathname)) return fallback;
     const result = new URLSearchParams();
-    for (const key of ["activityId", "recovery", "session"] as const) {
+    for (const key of ["activityId", "recovery", "session", "plannedSessionId"] as const) {
       const candidate = url.searchParams.get(key);
       if (candidate && candidate.length <= 128 && /^[A-Za-z0-9:_-]+$/u.test(candidate)) result.set(key, candidate);
     }
     const date = url.searchParams.get("date");
     if (date && /^\d{4}-\d{2}-\d{2}$/u.test(date)) result.set("date", date);
+    if (url.pathname === "/dashboard/activities" || (url.pathname === "/dashboard/calendar" && url.searchParams.get("view") === "history")) result.set("view", "history");
+    // Only the known direct source routes may be nested in a Calendar return link.
+    const returnTo = url.searchParams.get("returnTo");
+    if (url.pathname === "/dashboard/calendar" && (returnTo === "/dashboard" || returnTo === "/dashboard/coach")) result.set("returnTo", returnTo);
     const source = url.searchParams.get("source");
     if (url.pathname === "/dashboard/data-quality" && (source === "file" || source === "strava")) result.set("source", source);
-    return `${url.pathname}${result.size ? `?${result}` : ""}${url.hash === "#readiness" ? url.hash : ""}`;
+    return `${url.pathname === "/dashboard/activities" ? "/dashboard/calendar" : url.pathname}${result.size ? `?${result}` : ""}${url.hash === "#readiness" ? url.hash : ""}`;
   } catch { return fallback; }
 }
 
 export function createRecoveryContext(input: Omit<RecoveryContext, "version" | "id" | "createdAt" | "expiresAt" | "path"> & { path?: string }) {
   const now = Date.now();
-  const fallbackPath = input.kind === "coach" ? "/dashboard/coach" : input.kind === "home" ? "/dashboard" : "/dashboard/activities";
+  const fallbackPath = input.kind === "coach" ? "/dashboard/coach" : input.kind === "home" ? "/dashboard" : "/dashboard/calendar?view=history";
   const validatedPath = safeRecoveryPath(input.path ?? currentPath(), fallbackPath);
   const context: RecoveryContext = {
     ...input,
@@ -137,7 +141,7 @@ export function dataQualityHref(context: RecoveryContext, source: "file" | "stra
 }
 
 export function recoveryReturnHref(context: RecoveryContext | null, fallback: string) {
-  if (!context) return safeRecoveryPath(fallback, "/dashboard/activities");
+  if (!context) return safeRecoveryPath(fallback, "/dashboard/calendar?view=history");
   const validatedPath = safeRecoveryPath(context.path, fallback);
   const path = context.kind === "coach" && validatedPath === "/dashboard"
     ? "/dashboard/coach"
@@ -162,7 +166,7 @@ export function restoreRecoveryFocus(context: RecoveryContext | null) {
 }
 
 function currentPath() {
-  if (typeof window === "undefined") return "/dashboard/activities";
+  if (typeof window === "undefined") return "/dashboard/calendar?view=history";
   return `${window.location.pathname}${window.location.search}${window.location.hash}`;
 }
 function newRecoveryId() {

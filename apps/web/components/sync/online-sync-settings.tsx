@@ -357,7 +357,7 @@ export function OnlineSyncSettings() {
                 {strava?.displayStatus === "connected" && job.status === "queued" && Date.parse(job.availableAt) <= Date.now()
                   ? <button className="button button-secondary" disabled={stravaBusy} type="button" onClick={() => void resumeDueStravaImport(job.jobId)}>Continue import</button>
                   : null}
-                {job.status === "completed" ? <Link className="text-link" href="/dashboard/activities">Check Training</Link> : null}
+                {job.status === "completed" ? <Link className="text-link" href="/dashboard/calendar?view=history">Check Calendar</Link> : null}
               </li>)}</ol> : null}
               <p className="field-help">A finished import means processing ended. Confirm the missing workouts in Training; queue status alone cannot confirm each activity was accepted.</p>
             </section>

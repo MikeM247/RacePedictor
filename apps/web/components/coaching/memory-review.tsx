@@ -111,7 +111,7 @@ export function MemoryReview({
             )}
             {activity && (
               <p>
-                <a href={"/dashboard/activities?activityId=" + encodeURIComponent(activity.id)}>
+                <a href={"/dashboard/calendar?activityId=" + encodeURIComponent(activity.id)}>
                   Run on {activity.date}
                 </a>{" "}
                 · {activity.rpe ?? "—"}/10 ·{" "}

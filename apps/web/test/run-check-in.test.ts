@@ -132,7 +132,7 @@ test("check-ins use the effective local day and recheck changes before accepting
 
 test("Calendar-selected older or skipped session remains distinct from the true up-next session", async () => {
   const planned = (id: string, date: string, status: string, completion?: { id: string; activityId: string }) => ({
-    id, planId: "plan", effectiveDate: date, prescribedDate: "2026-12-21", title: id, kind: "run", status,
+    id, effectiveDate: date, prescribedDate: "2026-12-21", title: id, kind: "run", status,
     revision: 3, purpose: "Base", prescription: "Easy pace", durationMinutes: 40, distanceMeters: 6000,
     cautions: [], warnings: [], completion,
   });
@@ -152,6 +152,7 @@ test("Calendar-selected older or skipped session remains distinct from the true 
   const context = await resolveCoachContext(composition, scope, { topic: "prepare", selectedRecord: { type: "session", id: "past" }, now });
   assert.equal(context.selectedRecord?.id, "past");
   assert.equal(context.selectedSession?.id, "past");
+  assert.equal(context.selectedSession?.planId, "plan");
   assert.equal(context.selectedSession?.revision, 3);
   assert.equal(context.selectedSession?.status, "skipped");
   assert.equal(context.nextSession?.id, "next");

@@ -47,7 +47,7 @@ export async function resolveCoachContext(
     activityState = activityItems.length ? "available" : "missing";
   } catch { activityState = "unavailable"; }
 
-  const sessions = allSessions.map(toSessionContext);
+  const sessions = allSessions.map(session => toSessionContext({ ...session, planId: session.planId ?? plan?.id }));
   const todaySessions = sessions.filter((session) => session.date === localDate);
   const todayActiveSessions = todaySessions.filter((session) => session.status !== "skipped");
   const todayScheduled = todayActiveSessions.filter((session) => session.kind !== "rest");

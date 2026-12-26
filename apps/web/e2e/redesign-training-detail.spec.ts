@@ -1,4 +1,3 @@
-import { expectDashboardNavigationAvailable } from "./test-helpers.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { expectAxeClean, expectNoApplicationWrites, openDetailDisclosures, recordApplicationWrites } from "./test-helpers.ts";
 
@@ -37,7 +36,7 @@ async function loadFixtureTrainingHistory(page: Page) {
   await expect(page.getByRole("button", { name: /F04 first/ })).toBeVisible();
 }
 
-test("F04 opens an in-page selected detail and preserves its list context when returning", async ({ page }) => {
+test("F04 opens the canonical Calendar detail and preserves its list context when returning", async ({ page }) => {
   await fixtureTraining(page);
   await page.goto("/dashboard/activities");
   await loadFixtureTrainingHistory(page);
@@ -45,12 +44,11 @@ test("F04 opens an in-page selected detail and preserves its list context when r
   await page.getByRole("button", { name: "Load more activities" }).click();
   const selected = page.getByRole("button", { name: /F04 selected beyond page one/ });
   await selected.click();
-  const detail = page.getByRole("dialog", { name: "F04 selected beyond page one" });
+  const detail = page.locator(".coach-dialog--calendar-detail");
   await expect(detail).toBeVisible();
-  await expect(detail).toHaveClass(/activity-detail-inline/);
-  await expectDashboardNavigationAvailable(page);
-  expect(await page.locator(".activities-layout").evaluate(element => Boolean(element.closest("[inert]")))).toBe(false);
-  await page.getByRole("button", { name: "← Back to Training" }).click();
+  await expect(detail).toContainText("F04 selected beyond page one");
+  expect(await page.locator(".calendar-history-view").evaluate(element => Boolean(element.closest("[inert]")))).toBe(true);
+  await page.getByRole("button", { name: /Back to activity history/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(selected).toBeFocused();
   await expect(selected).toHaveAttribute("aria-current", "true");
@@ -79,7 +77,7 @@ test("F04 restores three loaded pages and focus through Back, keeps disclosures 
   for (const name of ["Additional telemetry", "Route details"]) await expect(page.locator("details", { hasText: name }).first()).not.toHaveAttribute("open", "");
   await page.locator("details", { hasText: "Additional telemetry" }).locator("summary").click();
   await expect(page.getByText("Average heart rate")).toBeVisible();
-  await page.getByRole("button", { name: "← Back to Training" }).click();
+  await page.getByRole("button", { name: /Back to activity history/ }).click();
   await expect(page.getByRole("button", { name: /F04 first/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /F04 second/ })).toBeVisible();
   await expect(selected).toBeVisible();
@@ -102,5 +100,5 @@ test("F04 exposes safe direct-entry error states and contextual Home and Calenda
   await expect(page.getByRole("button", { name: "← Back to Calendar" })).toBeVisible();
   await page.goto("/dashboard/activities?activityId=f04-malformed");
   await expect(page.getByText(/could not be read safely/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "← Back to Training" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Back to activity history/ })).toBeVisible();
 });

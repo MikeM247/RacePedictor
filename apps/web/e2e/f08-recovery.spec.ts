@@ -50,7 +50,7 @@ test("F08 keeps a completed File result source-owned and dispatches one upload u
   await expect(page.getByRole("radio", { name: "Upload a file" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Import last 90 days" })).toHaveCount(0);
   await expect(page.getByText(/assessment remains older/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Return to Training" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Return to Calendar history" })).toBeVisible();
   await page.getByRole("button", { name: "Import another file" }).click();
   await page.getByLabel("CSV or GPX file").setInputFiles({ name: "invalid.txt", mimeType: "text/plain", buffer: Buffer.from("not an activity") });
   await page.getByRole("button", { name: "Import selected file" }).click();
@@ -86,7 +86,7 @@ test("F08 restores a selected Training assessment, filters, position and focus w
   await expect(page.getByRole("button", { name: /F08 older recovery run/ })).toBeVisible();
   await row.click();
   await expect(page.getByRole("heading", { name: "F08 recovery run" })).toBeVisible();
-  await page.getByRole("link", { name: "Add training" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Add training" }).click();
   await expect(page.getByRole("heading", { name: "Data Quality" })).toBeVisible();
   await initialReads;
   await page.getByLabel("CSV or GPX file").setInputFiles({ name: "return.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from("<gpx />") });
@@ -96,7 +96,9 @@ test("F08 restores a selected Training assessment, filters, position and focus w
   await page.getByRole("link", { name: "Return to session" }).click();
   await expect(page.getByRole("heading", { name: "F08 recovery run" })).toBeVisible();
   await expect(page.getByLabel("Search activities")).toHaveValue("F08 recovery");
-  await expect(page.getByRole("button", { name: /F08 recovery run/ })).toBeFocused();
+  await expect(page.getByRole("dialog")).toContainText("F08 recovery run");
+  await page.getByRole("dialog").getByRole("button", { name: "Close details" }).click();
+  await expect(page.getByRole("button", { name: /F08 recovery run/ })).toBeVisible();
   expect(uploads).toBe(1);
   expect(writes).toEqual([
     { method: "POST", path: "/api/v1/imports/upload/initiate", body: expect.any(String) },

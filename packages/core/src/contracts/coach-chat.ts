@@ -97,6 +97,8 @@ export const coachSessionContextSchema = z.object({
   kind: z.string().min(1).max(40),
   status: z.string().min(1).max(40),
   revision: z.number().int().nonnegative(),
+  prescribedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+  completionActivityId: stableId.optional(),
   purpose: z.string().max(2_000).nullable(),
   prescription: z.string().max(4_000).nullable(),
   durationMinutes: z.number().nonnegative().nullable(),
@@ -126,6 +128,10 @@ export const coachContextSchema = z.object({
   todaySchedule: z.object({ kind: z.enum(["session", "rest", "skipped", "unscheduled", "unavailable"]), message: z.string().max(400) }).strict(),
   latestActivity: coachActivityContextSchema.nullable(),
   nextSession: coachSessionContextSchema.nullable(),
+  /** Exact session selected by the athlete, distinct from the actual up-next workout. */
+  selectedSession: coachSessionContextSchema.optional(),
+  /** Only an explicitly confirmed completion link; never inferred from shared dates. */
+  matchedSession: coachSessionContextSchema.optional(),
   recentActivities: z.array(z.object({
     id: stableId,
     title: z.string().min(1).max(160),

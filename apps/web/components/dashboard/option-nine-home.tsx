@@ -754,10 +754,10 @@ function HomeTrainingCard({
       : undefined;
   const href = item
     ? kind === "last"
-      ? `/dashboard/activities?activityId=${encodeURIComponent(item.id)}&returnTo=%2Fdashboard`
-      : `/dashboard/calendar?date=${item.date}&session=${encodeURIComponent(item.id)}`
+      ? `/dashboard/calendar?activityId=${encodeURIComponent(item.id)}&date=${item.date}&returnTo=%2Fdashboard`
+      : `/dashboard/calendar?date=${item.date}&plannedSessionId=${encodeURIComponent(item.id)}${item.planId ? "&planId=" + encodeURIComponent(item.planId) : ""}&returnTo=%2Fdashboard`
     : kind === "last"
-      ? "/dashboard/activities"
+      ? "/dashboard/calendar?view=history"
       : "/dashboard/calendar";
   function open(event: MouseEvent<HTMLAnchorElement>) {
     if (
@@ -843,7 +843,7 @@ function HomeTrainingCard({
             ? "View run"
             : "View session"
           : kind === "last"
-            ? "Open Training"
+            ? "Open Calendar"
             : "Open Calendar"}
         <Icon name="arrow" />
       </Link>

@@ -35,12 +35,12 @@ export function HomeRecentTraining({ timezone = "Africa/Johannesburg", compact =
   }, [retry, refreshKey]);
 
   if (state === "loading") return <p className="state-copy" role="status" aria-busy="true">Loading the latest recorded session…</p>;
-  if (state === "error") return <div className="home-state home-state--error" role="alert"><p>Recent training could not be loaded.</p><button className="button button-secondary" onClick={() => setRetry((value) => value + 1)}>Retry activity</button><Link className="text-link" href="/dashboard/activities">Open Training</Link></div>;
+  if (state === "error") return <div className="home-state home-state--error" role="alert"><p>Recent training could not be loaded.</p><button className="button button-secondary" onClick={() => setRetry((value) => value + 1)}>Retry activity</button><Link className="text-link" href="/dashboard/calendar?view=history">Open Calendar</Link></div>;
   if (state === "empty" || !activity) return <div className="home-state"><p>No recorded training yet. Add a session to make recent training available.</p><Link className="button button-secondary" href="/dashboard/data-quality" onClick={(event) => { event.preventDefault(); const context = createRecoveryContext({ kind: "home", path: "/dashboard", scrollY: window.scrollY, focusKey: "recent-training-heading", issue: "No recorded training is available for the recent-training assessment." }); window.location.assign(dataQualityHref(context)); }}>Add training</Link></div>;
 
   const activityLabel = activity.title || `${sportLabel(activity.sport)} session`;
   const fullReviewLauncherId = `full-review-${activity.id}`;
-  const sessionHref = `/dashboard/activities?activityId=${encodeURIComponent(activity.id)}&returnTo=%2Fdashboard#coach-review-${encodeURIComponent(activity.id)}`;
+  const sessionHref = `/dashboard/calendar?activityId=${encodeURIComponent(activity.id)}&returnTo=%2Fdashboard#coach-review-${encodeURIComponent(activity.id)}`;
   const openFullReview = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -52,7 +52,7 @@ export function HomeRecentTraining({ timezone = "Africa/Johannesburg", compact =
       focusKey: fullReviewLauncherId,
       issue: "Return to the latest recorded session review.",
     });
-    window.location.assign(`/dashboard/activities?activityId=${encodeURIComponent(activity.id)}&returnTo=%2Fdashboard&recovery=${encodeURIComponent(context.id)}`);
+    window.location.assign(`/dashboard/calendar?activityId=${encodeURIComponent(activity.id)}&returnTo=%2Fdashboard&recovery=${encodeURIComponent(context.id)}`);
   };
   const restoreFullReviewLauncher = (node: HTMLAnchorElement | null) => {
     fullReviewLauncher.current = node;

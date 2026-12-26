@@ -36,6 +36,7 @@ export function nextRunningSession(
     | "intensityRpe"
   >[],
   today: string,
+  planId?: string,
 ): TrainingSection {
   const next = sessions
     .filter(
@@ -53,6 +54,7 @@ export function nextRunningSession(
         status: "ready",
         item: {
           id: next.id,
+          ...(planId ? { planId } : {}),
           title: next.title,
           date: next.effectiveDate,
           detail: [
@@ -143,7 +145,7 @@ export async function readHomeTraining(
                 from: today,
                 to: plan.endsOn,
               }),
-              today,
+              today, plan.id,
             );
           });
     return homeTrainingSchema.parse({
@@ -209,7 +211,7 @@ export async function readHomeTraining(
           service
             .listActiveCalendar()
             .filter((s) => s.effectiveDate <= plan!.endsOn),
-          today,
+          today, plan.id,
         );
       }),
     ]);

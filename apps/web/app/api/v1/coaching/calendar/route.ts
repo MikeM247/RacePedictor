@@ -23,7 +23,7 @@ async function getCalendar(request: Request) {
         localDate: localDateForCalendar(activity.occurredAt, timezone),
       }))
       .filter((activity) => activity.localDate >= from && activity.localDate <= to);
-    return calendarRouteDataSchema.parse({ from, to, sessions, historicalSessions: [], activities, activitiesReadStatus: "available", timezone, planReadStatus: activePlan ? "active" : "none", scheduleReadStatus: "effective" });
+    return calendarRouteDataSchema.parse({ from, to, ...(activePlan?.id ? { planId: activePlan.id } : {}), sessions, historicalSessions: [], activities, activitiesReadStatus: "available", timezone, planReadStatus: activePlan ? "active" : "none", scheduleReadStatus: "effective" });
   });
 }
 

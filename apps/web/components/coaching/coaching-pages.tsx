@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityDetail } from "../../../../packages/core/src/contracts/activity";
-import { readActivityDetailResponse } from "../../lib/activities-api-client";
-import { ActivityRecordContent } from "../activities/activities-shell";
+import { ActivityApiError, readActivityDetailResponse } from "../../lib/activities-api-client";
+import { ActivityRecordContent, ActivitiesShell } from "../activities/activities-shell";
+import { calendarItemHref, calendarRecordId, coachItemHref, validCalendarDate } from "../../lib/calendar-item-link";
 import { SyncLatest } from "../activities/sync-latest";
 import { TrainingTools } from "../dashboard/training-tools";
 import { useHomeData, useHomeResource } from "../dashboard/home-data";
@@ -72,7 +74,7 @@ import {
 } from "../../lib/plan-confirmation-state";
 import { importUploadResponseSchema, type ImportUploadResponse } from "../../../../packages/core/src/contracts/imports";
 import { canStartImport, fileImportPresentation } from "../../lib/import-ui-state";
-import { readRecoveryContext, recoveryReturnHref, safeRecoveryPath } from "../../lib/recovery-context";
+import { createRecoveryContext, dataQualityHref, readRecoveryContext, recoveryReturnHref, safeRecoveryPath } from "../../lib/recovery-context";
 import { DashboardAppearanceSettings } from "../dashboard/dashboard-appearance-settings";
 import { MilestoneSettings } from "../dashboard/milestone-settings";
 import { MilestonePlanHandoff } from "../dashboard/milestone-plan-update";
@@ -196,7 +198,7 @@ function StatusLine({ state, message }: { state: RequestState; message?: string 
 }
 
 export function DataQualityPage() {
-  const [returnTo, setReturnTo] = useState("/dashboard/activities");
+  const [returnTo, setReturnTo] = useState("/dashboard/calendar?view=history");
   const [source, setSource] = useState<"file" | "strava">("file");
   const [file, setFile] = useState<File | null>(null);
   const [fileState, setFileState] = useState<RequestState>("idle");
@@ -216,7 +218,7 @@ export function DataQualityPage() {
     if (params.get("source") === "strava") setSource("strava");
     const context = readRecoveryContext(params.get("recovery"));
     setRecovery(context);
-    setReturnTo(recoveryReturnHref(context, safeRecoveryPath(params.get("returnTo"), "/dashboard/activities")));
+    setReturnTo(recoveryReturnHref(context, safeRecoveryPath(params.get("returnTo"), "/dashboard/calendar?view=history")));
     void loadStrava();
   }, []);
 
@@ -288,7 +290,7 @@ export function DataQualityPage() {
       });
       setBackfillAcknowledgement({ reused: queued.reused === true, jobId: typeof queued.jobId === "string" ? queued.jobId : undefined });
       setStravaState("success");
-      setStravaMessage(queued.reused === true ? "An existing Strava backfill is already queued. Connection and queue acknowledgement do not confirm imported activities, review, or readiness." : "Recent Strava history is queued. Check Training when records become available; readiness has not been recomputed by this acknowledgement.");
+      setStravaMessage(queued.reused === true ? "An existing Strava backfill is already queued. Connection and queue acknowledgement do not confirm imported activities, review, or readiness." : "Recent Strava history is queued. Check Calendar when records become available; readiness has not been recomputed by this acknowledgement.");
     } catch (error) {
       setStravaState("error"); setStravaMessage(error instanceof Error ? error.message : "Strava history could not be queued.");
     }
@@ -296,7 +298,7 @@ export function DataQualityPage() {
 
   const presentation = fileResult ? fileImportPresentation(fileResult) : null;
   const stravaConnected = strava?.displayStatus === "connected";
-  const returnLabel = recovery?.kind === "home" ? "Return to readiness" : recovery?.activityId ? "Return to session" : returnTo === "/dashboard" ? "Return to Home" : "Return to Training";
+  const returnLabel = recovery?.kind === "home" ? "Return to readiness" : recovery?.activityId ? "Return to session" : returnTo === "/dashboard" ? "Return to Home" : "Return to Calendar history";
   const startFileReplacement = () => { setFile(null); setFileMessage(undefined); setFileState("idle"); setReplacingFile(true); };
 
   return <CoachShell page="data-quality" title="Data Quality" subtitle="Add training and verify your running history" meta="File or Strava">
@@ -327,7 +329,7 @@ export function DataQualityPage() {
       <dl className="result-grid">{presentation.counts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <p><strong>Practical consequence:</strong> {presentation.consequence}</p>
       {presentation.warnings.length > 0 ? <div className="issue-list"><h3>Recorded limitation</h3><ul>{presentation.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : null}
-      <div className="coach-actions"><Link className="button button-primary" href={returnTo}>{presentation.action === "check" ? "Check Training" : returnLabel}</Link>{presentation.action === "correct" ? <button className="button button-secondary" type="button" onClick={startFileReplacement}>Correct file</button> : null}</div>
+      <div className="coach-actions"><Link className="button button-primary" href={returnTo}>{presentation.action === "check" ? "Check Calendar" : returnLabel}</Link>{presentation.action === "correct" ? <button className="button button-secondary" type="button" onClick={startFileReplacement}>Correct file</button> : null}</div>
     </section> : source === "strava" && backfillAcknowledgement ? <section className="coach-panel data-quality-panel data-quality-panel--result" aria-labelledby="backfill-result-heading"><div className="coach-panel-heading"><div><p className="eyebrow">Strava recovery</p><h2 id="backfill-result-heading">Backfill acknowledged</h2></div><span className="status-chip">Queued</span></div><p><strong>Practical consequence:</strong> {backfillAcknowledgement.reused ? "An existing backfill remains queued." : "The requested history was queued."} This does not confirm imported activities, a completed review, or a recomputed readiness assessment.</p><div className="coach-actions"><Link className="button button-primary" href={returnTo}>{returnLabel}</Link></div></section> : <section className="coach-panel coach-empty"><h2>No {source === "file" ? "file import" : "Strava queue"} result yet</h2><p>Select the active source above to see its validation, queued status, and any data-quality limitations. No new import or readiness assessment has been confirmed here.</p><div className="coach-actions"><Link className="button button-secondary" href={returnTo}>{returnLabel}</Link></div></section>}
   </CoachShell>;
 }
@@ -978,14 +980,35 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
   };
 }
 
-export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }: { initialDate?: string; focusSessionId?: string; onlineMode?: boolean }) {
+export function CalendarPage({ initialDate, focusSessionId, focusActivityId, focusPlanId, invalidReference = false, initialHistory = false, onlineMode = false }: { initialDate?: string; focusSessionId?: string; focusActivityId?: string; focusPlanId?: string; invalidReference?: boolean; initialHistory?: boolean; onlineMode?: boolean }) {
+  const router = useRouter();
+  const [view, setView] = useState<"month" | "history">(initialHistory ? "history" : "month");
+  const [returnPath, setReturnPath] = useState<string | null>(null);
+  const localItemEntry = useRef(false);
+  const openHistory = useRef(initialHistory);
+  const historyRecoveryId = useRef<string | undefined>();
+  const sourceRecoveryId = useRef<string | undefined>();
+  const selectedPlanId = useRef(focusPlanId);
+  const sourceReturnTo = useRef<string | undefined>();
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const recovery = readRecoveryContext(params.get("recovery"));
+    if (recovery?.kind === "training") historyRecoveryId.current = recovery.id;
+    else if (recovery?.kind === "home" || recovery?.kind === "coach") sourceRecoveryId.current = recovery.id;
+    const explicit = params.get("returnTo");
+    const validated = explicit ? safeRecoveryPath(explicit, "") : "";
+    if (validated === "/dashboard" || validated === "/dashboard/coach") sourceReturnTo.current = validated;
+    if (recovery?.kind === "home" || recovery?.kind === "coach") setReturnPath(recoveryReturnHref(recovery, recovery.kind === "home" ? "/dashboard" : "/dashboard/coach"));
+    else if (validated && validated.split("?")[0] !== "/dashboard/calendar") setReturnPath(validated);
+  }, []);
+
   const { calendarMonthSummaryEnabled } = useDashboardFeatures();
   const [compactCalendar, setCompactCalendar] = useState(false);
   const { calendar, registrations } = useHomeData();
-  const [restored] = useState(() => !initialDate && !focusSessionId ? calendar.view : undefined);
+  const [restored] = useState(() => !initialDate && !focusSessionId && !focusActivityId ? calendar.view : undefined);
   const [anchorDate, setAnchorDate] = useState(() => initialDate ?? restored?.anchor ?? localDateInTimezone(calendar.view?.timezone ?? timezoneDefault));
   const [selectedDate, setSelectedDate] = useState(restored?.selected ?? anchorDate);
-  const initialDateResolved = useRef(Boolean(initialDate || restored));
+  const initialDateResolved = useRef(Boolean(initialDate || restored || focusActivityId || focusSessionId));
   const month = anchorDate.slice(0, 7);
   const resource = useMemo(() => calendar.month(calendarMonthRange(month + "-01"), parseMonth), [calendar, month]);
   const { data, error, refresh } = useHomeResource(resource);
@@ -1007,6 +1030,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   const [, setDateTick] = useState(0);
   const [activityDetailRetry, setActivityDetailRetry] = useState(0);
   const focusedRecordRef = useRef<string | null>(null);
+  const focusedActivityRef = useRef<string | null>(null);
   const entryPositioned = useRef(false);
   const entryPositioningCancelled = useRef(false);
   const requestedPositionDate = useRef<string | null>(restored?.selected ?? initialDate ?? null);
@@ -1016,16 +1040,22 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   const planReadStatus = data?.planReadStatus ?? "unavailable";
   const scheduleReadStatus = data?.scheduleReadStatus ?? "unavailable";
   const rangeAnnouncement = data ? `${range.monthLabel}, ${formatCoachingDate(range.from, planTimezone)} to ${formatCoachingDate(range.to, planTimezone)}` : "";
+  const [recordDisclosures, setRecordDisclosures] = useState<Record<string, { telemetry: boolean; splits: boolean; route: boolean }>>({});
+  useEffect(() => {
+    const prior = readRecoveryContext(new URLSearchParams(window.location.search).get("recovery"));
+    if (prior?.activityId && prior.optionalDisclosures) setRecordDisclosures(current => ({ ...current, [prior.activityId!]: { telemetry: prior.optionalDisclosures!.telemetry === true, splits: prior.optionalDisclosures!.splits !== false, route: prior.optionalDisclosures!.route === true } }));
+  }, []);
   const [activityDetails, setActivityDetails] = useState<Record<string, ActivityDetailState>>({});
   const activityDetailsRef = useRef(activityDetails);
   activityDetailsRef.current = activityDetails;
-  const [selectedDetail, setSelectedDetail] = useState<CalendarDetail | null>(focusSessionId ? { kind: "session", id: focusSessionId, date: anchorDate } : null);
-  const [selectedCalendarActivity, setSelectedCalendarActivity] = useState<string | null>(null);
-  const [focusMessage, setFocusMessage] = useState<string>();
+  const [selectedDetail, setSelectedDetail] = useState<CalendarDetail | null>(focusActivityId ? { kind: "activity", id: focusActivityId, date: anchorDate } : focusSessionId ? { kind: "session", id: focusSessionId, date: anchorDate } : null);
+  const [selectedCalendarActivity, setSelectedCalendarActivity] = useState<string | null>(focusActivityId ?? null);
+  const [sessionLookupError, setSessionLookupError] = useState<string | null>(null);
+  const [sessionLookupRetry, setSessionLookupRetry] = useState(0);
+  const [focusMessage, setFocusMessage] = useState<string | undefined>();
   const [actionState, setActionState] = useState<RequestState>("idle");
   const [actionMessage, setActionMessage] = useState<string>();
   const [amendDraft, setAmendDraft] = useState<SessionAmendDraft | null>(null);
-  const focusHandled = useRef<string | null>(null);
   const [pending, setPending] = useState<{
     session: CalendarSessionView;
     operation: "reschedule" | "skip" | "restore";
@@ -1047,7 +1077,42 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   const amendmentModal = useModalKeyboard<HTMLElement>(Boolean(amendDraft), () => {
     if (actionState !== "loading") setAmendDraft(null);
   }, amendmentLauncherRef);
-  const detailModal = useModalKeyboard<HTMLElement>(Boolean(selectedDetail), () => { setSelectedCalendarActivity(null); setSelectedDetail(null); }, detailLauncherRef, () => document.getElementById(`calendar-day-${selectedDate}`), true);
+  const detailModal = useModalKeyboard<HTMLElement>(Boolean(selectedDetail), closeItem, detailLauncherRef, () => document.getElementById(`calendar-day-${selectedDate}`) ?? document.getElementById("calendar-page-title"), true);
+  function closeItem() {
+    // Let popstate close a pushed detail entry. Clearing state first would let
+    // the URL synchronization effect erase that entry before browser Forward.
+    if (localItemEntry.current) { localItemEntry.current = false; window.history.back(); return; }
+    setSelectedCalendarActivity(null);
+    setSelectedDetail(null);
+    if (returnPath) { router.push(returnPath); return; }
+    const url = new URL(window.location.href);
+    for (const key of ["activityId", "plannedSessionId", "session", "planId", "returnTo", "recovery"]) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", url.pathname + (url.search ? url.search : ""));
+  }
+  useEffect(() => {
+    const handleBack = () => {
+      const params = new URLSearchParams(window.location.search);
+      const activity = params.get("activityId");
+      const session = params.get("plannedSessionId") ?? params.get("session");
+      selectedPlanId.current = params.get("planId") ?? undefined;
+      const date = params.get("date");
+      if (date && validCalendarDate(date)) { setAnchorDate(date); setSelectedDate(date); }
+      localItemEntry.current = Boolean(window.history.state?.calendarItem);
+      if (activity && calendarRecordId.test(activity)) { setSelectedCalendarActivity(activity); setSelectedDetail({ kind: "activity", id: activity, date: date ?? selectedDate }); }
+      else if (session && calendarRecordId.test(session)) { setSelectedCalendarActivity(null); setSelectedDetail({ kind: "session", id: session, date: date ?? selectedDate }); }
+      else { localItemEntry.current = false; setSelectedCalendarActivity(null); setSelectedDetail(null); }
+      const nextView = params.get("view") === "history" ? "history" : "month";
+      openHistory.current = nextView === "history"; setView(nextView);
+    };
+    window.addEventListener("popstate", handleBack);
+    return () => window.removeEventListener("popstate", handleBack);
+  }, [selectedDate]);
+  function switchView(nextView: "month" | "history") {
+    openHistory.current = nextView === "history"; setView(nextView);
+    const url = new URL(window.location.href);
+    if (nextView === "history") url.searchParams.set("view", "history"); else url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  }
   useEffect(() => {
     // Correct the initial guess only once, after the plan's timezone is known.
     if (data && !initialDateResolved.current) {
@@ -1098,7 +1163,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       document.documentElement.style.removeProperty("--calendar-nav-height");
       document.documentElement.style.removeProperty("--calendar-controls-height");
     };
-  }, []);
+  }, [view]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1199px)");
@@ -1114,21 +1179,15 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     if (!data || !initialDateResolved.current) return;
     const params = new URLSearchParams(window.location.search);
     if (selectedDate !== today || initialDate || params.has("date")) params.set("date", selectedDate);
-    if (!selectedDetail) params.delete("session");
+    if (!selectedDetail) { params.delete("session"); params.delete("plannedSessionId"); params.delete("activityId"); params.delete("planId"); }
+    else if (selectedCalendarActivity) { params.set("activityId", selectedCalendarActivity); params.delete("session"); params.delete("plannedSessionId"); params.delete("planId"); }
+    else if (selectedDetail.kind === "session") { params.set("plannedSessionId", selectedDetail.id); if (selectedPlanId.current) params.set("planId", selectedPlanId.current); params.delete("session"); params.delete("activityId"); }
+    else { params.delete("activityId"); params.delete("plannedSessionId"); params.delete("session"); params.delete("planId"); }
     const query = params.toString();
     if (query !== window.location.search.slice(1)) {
       window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
     }
-  }, [data, selectedDate, selectedDetail, today, initialDate]);
-
-  useEffect(() => {
-    if (!data) return;
-    setSelectedDetail((current) => {
-      if (current?.kind === "session" && !data.sessions.some((item) => item.id === current.id)) return null;
-      if (current?.kind === "activity" && !data.activities.some((item) => item.id === current.id)) return null;
-      return current;
-    });
-  }, [data]);
+  }, [data, selectedDate, selectedDetail, selectedCalendarActivity, today, initialDate]);
 
   useEffect(() => {
     const refresh = () => setDateTick((value) => value + 1);
@@ -1145,13 +1204,12 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
-        setSelectedCalendarActivity(null);
-        setSelectedDetail(null);
+        closeItem();
       }
     };
     window.addEventListener("keydown", escape);
     return () => { releaseScrollLock(); window.removeEventListener("keydown", escape); };
-  }, [selectedDetail]);
+  }, [selectedDetail, returnPath]);
 
   useEffect(() => {
     const open = Boolean(selectedDetail || pending || amendDraft);
@@ -1168,22 +1226,39 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   }, [selectedDetail, pending, amendDraft]);
 
   useEffect(() => {
-    if (state !== "success" || !focusSessionId) return;
-    if (focusHandled.current === focusSessionId) return;
-    const session = sessions.find((candidate) => candidate.id === focusSessionId);
+    if (state !== "success" || selectedDetail?.kind !== "session") return;
+    const requestedId = selectedDetail.id;
+    if (selectedPlanId.current && data && data.planId !== selectedPlanId.current) {
+      setSessionLookupError("This session belongs to a different approved plan. No replacement session was selected."); return;
+    }
+    const session = sessions.find((candidate) => candidate.id === requestedId);
     if (session) {
-      setSelectedDetail((current) => current?.kind === "session" && current.id === focusSessionId
-        ? current
-        : { kind: "session", id: focusSessionId, date: session.effectiveDate });
-      focusHandled.current = focusSessionId;
-      setFocusMessage(undefined);
+      setSessionLookupError(null);
+      if (selectedDetail.date !== session.effectiveDate) {
+        setSelectedDetail({ kind: "session", id: requestedId, date: session.effectiveDate });
+        setSelectedDate(session.effectiveDate); setAnchorDate(session.effectiveDate);
+      }
       return;
     }
-    const focusKey = `${range.from}:${focusSessionId}`;
-    if (focusHandled.current === focusKey) return;
-    setFocusMessage("The linked session was not found in this calendar view. Check that the link date matches the approved session.");
-    focusHandled.current = focusKey;
-  }, [focusSessionId, range.from, sessions, state]);
+    const request = new AbortController();
+    setSessionLookupError(null);
+    void (async () => {
+      try {
+        const response = await fetch(`/api/v1/coaching/calendar/sessions/${encodeURIComponent(requestedId)}${selectedPlanId.current ? "?planId=" + encodeURIComponent(selectedPlanId.current) : ""}`, { signal: request.signal, cache: "no-store" });
+        const value = unwrap(await response.json());
+        if (!response.ok || value.id !== requestedId || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) {
+          throw new Error(response.status === 404 ? "This planned session is no longer available in the active plan." : "The planned session could not be loaded. Retry to check its current date.");
+        }
+        if (request.signal.aborted) return;
+        if (value.date.slice(0, 7) === month) throw new Error("This planned session could not be verified in the calendar.");
+        setSelectedDetail({ kind: "session", id: requestedId, date: value.date });
+        setSelectedDate(value.date); setAnchorDate(value.date);
+      } catch (error) {
+        if (!request.signal.aborted) setSessionLookupError(error instanceof Error ? error.message : "The planned session could not be loaded.");
+      }
+    })();
+    return () => request.abort();
+  }, [state, data?.planId, selectedDetail, sessions, month, sessionLookupRetry]);
 
   useEffect(() => {
     if (state !== "success" || (entryPositioned.current && !requestedPositionDate.current) || entryPositioningCancelled.current) return;
@@ -1221,22 +1296,41 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
 
   useEffect(() => {
     if (!selectedCalendarActivity) return;
-    const summary = activities.find(activity => activity.id === selectedCalendarActivity);
-    if (!summary) return;
-    if (activityDetailsRef.current[summary.id]?.status === "success") return;
+    const invalidate = () => {
+      setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; });
+      setActivityDetailRetry(value => value + 1);
+    };
+    window.addEventListener("activity-sync-complete", invalidate);
+    window.addEventListener("activities-changed", invalidate);
+    return () => { window.removeEventListener("activity-sync-complete", invalidate); window.removeEventListener("activities-changed", invalidate); };
+  }, [selectedCalendarActivity]);
+
+  useEffect(() => {
+    if (!selectedCalendarActivity) return;
+    const activityId = selectedCalendarActivity;
+    if (activityDetailsRef.current[activityId]?.status === "success") return;
     const request = new AbortController();
-    setActivityDetails((current) => ({ ...current, [summary.id]: { status: "loading" } }));
+    setActivityDetails((current) => ({ ...current, [activityId]: { status: "loading" } }));
     void (async () => {
       try {
-        const response = await fetch(`/api/v1/activities/${encodeURIComponent(summary.id)}`, { signal: request.signal });
+        const response = await fetch(`/api/v1/activities/${encodeURIComponent(activityId)}`, { signal: request.signal });
         const data = await readActivityDetailResponse(response);
-        if (!request.signal.aborted) setActivityDetails((current) => ({ ...current, [summary.id]: { status: "success", activity: data.activity } }));
+        if (data.activity.id !== activityId) throw new Error("The activity could not be loaded safely.");
+        if (!request.signal.aborted) setActivityDetails((current) => ({ ...current, [activityId]: { status: "success", activity: data.activity } }));
       } catch (error) {
-        if (!request.signal.aborted) setActivityDetails((current) => ({ ...current, [summary.id]: { status: "error", error: error instanceof Error ? error.message : "The activity could not be loaded." } }));
+        if (!request.signal.aborted) setActivityDetails((current) => ({ ...current, [activityId]: { status: "error", error: error instanceof ActivityApiError && error.status === 404 ? "This activity is no longer available. It was not replaced with another record." : error instanceof ActivityApiError && error.status === 503 ? "Activity details are temporarily unavailable. Try again without losing your place." : error instanceof ActivityApiError && error.code === "MALFORMED_RESPONSE" ? "Activity details could not be read safely. Try again." : "The activity could not be loaded safely." } }));
       }
     })();
     return () => request.abort();
-  }, [activities, selectedCalendarActivity, activityDetailRetry]);
+  }, [selectedCalendarActivity, activityDetailRetry]);
+
+  useEffect(() => {
+    if (!selectedCalendarActivity || selectedDetail?.kind !== "activity") return;
+    const activity = activityDetails[selectedCalendarActivity]?.activity;
+    if (!activity) return;
+    const date = localDateInTimezone(planTimezone, new Date(activity.occurredAt));
+    if (selectedDetail.date !== date || selectedDate !== date) { setSelectedDetail({ kind: "activity", id: selectedCalendarActivity, date }); setSelectedDate(date); setAnchorDate(date); }
+  }, [selectedCalendarActivity, selectedDetail, activityDetails, planTimezone, selectedDate]);
 
   useEffect(() => {
     if (!selectedDetail || selectedDetail.kind === "day") { focusedRecordRef.current = null; return; }
@@ -1244,9 +1338,16 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     if (focusedRecordRef.current === key) return;
     const target = document.getElementById(selectedDetail.kind === "session" ? `session-${selectedDetail.id}` : `calendar-record-${selectedDetail.id}`);
     if (!target) return;
-    const frame = window.requestAnimationFrame(() => { focusedRecordRef.current = key; target.focus(); });
+    const frame = window.requestAnimationFrame(() => { focusedRecordRef.current = key; target.focus({ preventScroll: true }); });
     return () => window.cancelAnimationFrame(frame);
   }, [selectedDetail, activityDetails, sessions]);
+
+  useEffect(() => {
+    if (!selectedCalendarActivity) { focusedActivityRef.current = null; return; }
+    if (activityDetails[selectedCalendarActivity]?.status !== "success" || focusedActivityRef.current === selectedCalendarActivity || selectedDetail?.kind === "day") return;
+    focusedActivityRef.current = selectedCalendarActivity;
+    requestAnimationFrame(() => document.getElementById("calendar-activity-detail-title")?.focus({ preventScroll: true }));
+  }, [selectedCalendarActivity, selectedDetail, activityDetails]);
 
   function chooseDate(date: string, positionWeek = false) {
     initialDateResolved.current = true;
@@ -1259,12 +1360,18 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     setFocusMessage(undefined);
   }
 
-  function openRecord(kind: "session" | "activity", id: string, date: string, launcher: HTMLButtonElement) {
+  function openRecord(kind: "session" | "activity", id: string, date: string, launcher: HTMLButtonElement, recoveryId?: string) {
     detailLauncherRef.current = launcher;
     focusedRecordRef.current = null;
     setSelectedDate(date);
-    if (kind === "activity") { lastCalendarActivityId.current = id; activityLauncherRef.current = null; dayDialogScroll.current = 0; setSelectedDetail({ kind: "day", date }); setSelectedCalendarActivity(id); }
+    if (recoveryId) historyRecoveryId.current = recoveryId;
+    selectedPlanId.current = kind === "session" ? data?.planId : undefined;
+    const url = calendarItemHref({ type: kind, id, planId: selectedPlanId.current }, { date, view: openHistory.current ? "history" : undefined, recovery: recoveryId });
+    window.history.pushState({ ...window.history.state, calendarItem: true }, "", url);
+    localItemEntry.current = true;
+    if (kind === "activity") { lastCalendarActivityId.current = id; activityLauncherRef.current = null; dayDialogScroll.current = 0; setSelectedDetail(openHistory.current ? { kind: "activity", id, date } : { kind: "day", date }); setSelectedCalendarActivity(id); }
     else setSelectedDetail({ kind, id, date });
+    if (date.slice(0, 7) !== month) setAnchorDate(date);
   }
 
   function handleCalendarKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
@@ -1357,7 +1464,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const warnings = [sameDayConflictWarning(sessions, session.id, date), rangeWarning]
       .filter((warning): warning is string => Boolean(warning));
     pendingLauncherRef.current = modalReturnTarget(launcher);
-    setSelectedDetail(null);
+    localItemEntry.current = false; setSelectedDetail(null);
     setPending({ session, operation: "reschedule", date, reason: "", warnings, blocksConfirmation: Boolean(rangeWarning) });
   }
 
@@ -1377,7 +1484,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       <h3>{session.title}</h3><p><strong>Current purpose:</strong> {session.purpose}</p>
       <p className="session-prescription"><strong>Current prescription:</strong> {session.prescription}</p>
       <p><strong>Current target:</strong> {formatSessionTarget(session)}</p>
-      <p className="adjustment-cue">{formatAdjustmentCue(session)}</p>
+      <p className="adjustment-cue">{formatAdjustmentCue(session)}</p>{onlineMode ? <Link className="button button-secondary calendar-coach-action" href={coachItemHref({ type: "session", id: session.id, planId: data?.planId }, calendarItemHref({ type: "session", id: session.id, planId: data?.planId }, { date: session.effectiveDate, view: view === "history" ? "history" : undefined, recovery: view === "history" ? historyRecoveryId.current : sourceRecoveryId.current, returnTo: sourceReturnTo.current }))}>Ask AI Coach about this planned session</Link> : null}
       <dl>
         <div><dt>Start</dt><dd>{session.startTime ?? "Flexible"}</dd></div>
         <div><dt>Prescribed date</dt><dd>{formatCoachingDate(session.prescribedDate)}</dd></div>
@@ -1390,13 +1497,13 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       {isFuture ? <div className="session-actions">
         <label><span>Move to date</span><input type="date" min={firstEditableDate} defaultValue={session.effectiveDate} id={`move-${session.id}`} /></label>
         <button className="button button-secondary" type="button" onClick={(event) => reviewMove(session, event.currentTarget)}>Review move</button>
-        <button className="button button-secondary" type="button" onClick={(event) => { amendmentLauncherRef.current = modalReturnTarget(event.currentTarget); setSelectedDetail(null); setActionState("idle"); setActionMessage(undefined); setAmendDraft(amendmentDraft(session)); }}>Amend session</button>
+        <button className="button button-secondary" type="button" onClick={(event) => { amendmentLauncherRef.current = modalReturnTarget(event.currentTarget); localItemEntry.current = false; setSelectedDetail(null); setActionState("idle"); setActionMessage(undefined); setAmendDraft(amendmentDraft(session)); }}>Amend session</button>
         {session.status === "skipped"
-          ? <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); setSelectedDetail(null); setPending({ session, operation: "restore", reason: "", warnings: [] }); }}>Restore</button>
-          : <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); setSelectedDetail(null); setPending({ session, operation: "skip", reason: "", warnings: [] }); }}>Skip</button>}
+          ? <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); localItemEntry.current = false; setSelectedDetail(null); setPending({ session, operation: "restore", reason: "", warnings: [] }); }}>Restore</button>
+          : <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); localItemEntry.current = false; setSelectedDetail(null); setPending({ session, operation: "skip", reason: "", warnings: [] }); }}>Skip</button>}
       </div> : canRecordPastSkip ? <div className="session-actions">
         <p className="adjustment-cue">Past sessions can only be recorded as skipped. The approved source remains unchanged.</p>
-        <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); setSelectedDetail(null); setPending({ session, operation: "skip", reason: "", warnings: [] }); }}>Record skipped</button>
+        <button className="button button-secondary" type="button" onClick={(event) => { pendingLauncherRef.current = modalReturnTarget(event.currentTarget); localItemEntry.current = false; setSelectedDetail(null); setPending({ session, operation: "skip", reason: "", warnings: [] }); }}>Record skipped</button>
       </div> : <p className="adjustment-cue">Past and current-day sessions are read-only. Future changes belong in Calendar.</p>}
     </article>;
   }
@@ -1460,7 +1567,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       <div className="session-card-top"><p className="eyebrow">{activity.sport.replace("_", " ")} · recorded</p><time dateTime={activity.localDate}>{formatCoachingDate(activity.localDate)}</time></div>
       <h3>{activity.title}</h3>
       <p><strong>Actual workout:</strong> {metrics || "Recorded run"}</p>
-      <Link className="text-link" href={`/dashboard/activities?activityId=${encodeURIComponent(activity.id)}#coach-review-${encodeURIComponent(activity.id)}`}>View activity and review</Link>
+      <Link className="text-link" href={`/dashboard/calendar?activityId=${encodeURIComponent(activity.id)}#coach-review-${encodeURIComponent(activity.id)}`}>View activity and review</Link>
     </article>;
   }
 
@@ -1469,22 +1576,41 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     const date = selectedDetail.date;
     const dayActivities = activities.filter((activity) => activity.localDate === date);
     const daySessions = sessions.filter((session) => session.effectiveDate === date);
-    const selectedSession = selectedDetail.kind === "session"
+    const selectedSession = selectedDetail.kind === "session" && (!selectedPlanId.current || data?.planId === selectedPlanId.current)
       ? daySessions.find((session) => session.id === selectedDetail.id) ?? null
       : null;
-    const hasRecords = dayActivities.length > 0;
-    const title = selectedDetail.kind === "day" ? `Day details — ${formatCoachingDate(date, "UTC")}` : hasRecords ? "Run details" : selectedSession ? "Plan details" : "Calendar details";
+    const displayedSessions = selectedDetail.kind === "session" ? daySessions.filter(session => session.id === selectedDetail.id) : daySessions;
+    const displayedActivities = selectedDetail.kind === "session" ? dayActivities.filter(activity => selectedSession?.completion?.activityId === activity.id) : dayActivities;
+    const hasRecords = displayedActivities.length > 0;
+    const title = selectedDetail.kind === "day" ? `Day details — ${formatCoachingDate(date, "UTC")}` : selectedDetail.kind === "activity" || hasRecords ? "Run details" : selectedSession ? "Plan details" : "Calendar details";
 
     const activityRecord = selectedCalendarActivity ? activityDetails[selectedCalendarActivity] : null;
     const activitySummary = activities.find((activity) => activity.id === selectedCalendarActivity);
     return <div className="coach-dialog-backdrop"><section ref={detailModal.dialogRef} onKeyDown={detailModal.onKeyDown} className="coach-dialog coach-dialog--calendar-detail" role="dialog" aria-modal="true" aria-labelledby="calendar-detail-title">
-      <div className="calendar-detail-heading"><div><p className="eyebrow">{formatCoachingDate(date, planTimezone)}</p><h2 id="calendar-detail-title">{title}</h2></div><button autoFocus className="sync-close" type="button" aria-label="Close details" onClick={() => { setSelectedCalendarActivity(null); setSelectedDetail(null); }}>×</button></div>
-      {selectedCalendarActivity ? <div className="calendar-dialog-activity">
-        <button ref={activityBackRef} type="button" className="calendar-dialog-back" onClick={() => { setSelectedCalendarActivity(null); requestAnimationFrame(() => { if (detailModal.dialogRef.current) detailModal.dialogRef.current.scrollTop = dayDialogScroll.current; activityLauncherRef.current?.focus({ preventScroll: true }); }); }}>← Back to day details</button>
-        <h3>{activityRecord?.activity?.title || activitySummary?.title || "Activity details"}</h3>
-        {!activityRecord || activityRecord.status === "loading" ? <p role="status">Loading activity details…</p> : activityRecord.status === "error" ? <div role="alert"><p>{activityRecord.error || "Activity details are temporarily unavailable."}</p><button className="button button-secondary" type="button" onClick={() => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); }}>Try again</button></div> : activityRecord.activity ? <ActivityRecordContent activity={activityRecord.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={2} showTitle={false} /> : null}
+      <div className="calendar-detail-heading"><div><p className="eyebrow">{formatCoachingDate(date, planTimezone)}</p><h2 id="calendar-detail-title">{title}</h2></div><button autoFocus className="sync-close" type="button" aria-label="Close details" onClick={closeItem}>×</button></div>
+      {selectedDetail.kind === "session" && !selectedSession && !selectedCalendarActivity ? <div className="calendar-plan-context">{sessionLookupError || state === "error" ? <div role="alert"><p>{sessionLookupError ?? "Calendar is temporarily unavailable. Retry to load the selected planned session."}</p><button type="button" className="button button-secondary" onClick={() => { setSessionLookupRetry(value => value + 1); refresh(); }}>Retry session</button></div> : <p role="status">Loading the selected planned session…</p>}</div> : selectedCalendarActivity ? <div className="calendar-dialog-activity">
+        <button ref={activityBackRef} type="button" className="calendar-dialog-back" onClick={() => { if (selectedDetail.kind === "activity") { closeItem(); return; } setSelectedCalendarActivity(null); requestAnimationFrame(() => { if (detailModal.dialogRef.current) detailModal.dialogRef.current.scrollTop = dayDialogScroll.current; activityLauncherRef.current?.focus({ preventScroll: true }); }); }}>← {selectedDetail.kind !== "activity" ? "Back to day details" : returnPath?.startsWith("/dashboard/coach") ? "Back to Coach" : returnPath?.split("?")[0] === "/dashboard" ? "Back to Home" : view === "history" ? "Back to activity history" : "Back to Calendar"}</button>
+        <h3 id="calendar-activity-detail-title" tabIndex={-1}>{activityRecord?.activity?.title || activitySummary?.title || "Activity details"}</h3>
+        {!activityRecord || activityRecord.status === "loading" ? <p role="status">Loading activity details…</p> : activityRecord.status === "error" ? <div role="alert"><p>{activityRecord.error || "Activity details are temporarily unavailable."}</p><button className="button button-secondary" type="button" onClick={() => { setActivityDetails(current => { const next = { ...current }; delete next[selectedCalendarActivity]; return next; }); setActivityDetailRetry(value => value + 1); }}>Try again</button></div> : activityRecord.activity ? <>
+          <div className="calendar-detail-actions">          <Link className="button button-secondary calendar-coach-action" href="/dashboard/data-quality" onClick={event => {
+            event.preventDefault();
+            const prior = readRecoveryContext(historyRecoveryId.current);
+            const context = createRecoveryContext({ kind: "training", path: calendarItemHref({ type: "activity", id: activityRecord.activity!.id }, { date, view: view === "history" ? "history" : undefined, recovery: sourceRecoveryId.current, returnTo: sourceReturnTo.current }), activityId: activityRecord.activity!.id,
+              filters: prior?.filters, draftFilters: prior?.draftFilters, loadedCursors: prior?.loadedCursors,
+              disclosure: prior?.disclosure, scrollY: prior?.scrollY ?? window.scrollY, focusKey: prior?.focusKey,
+              optionalDisclosures: recordDisclosures[activityRecord.activity!.id], issue: "Review imported activity data or add training" });
+            router.push(dataQualityHref(context));
+          }}>Add training</Link>
+          {onlineMode ? <Link className="button button-primary calendar-coach-action" href={coachItemHref({ type: "activity", id: activityRecord.activity.id }, calendarItemHref({ type: "activity", id: activityRecord.activity.id }, { date, view: view === "history" ? "history" : undefined, recovery: view === "history" ? historyRecoveryId.current : sourceRecoveryId.current, returnTo: sourceReturnTo.current }))}>Ask AI Coach about this recorded activity</Link> : null}
+</div>
+          <ActivityRecordContent activity={activityRecord.activity} onlineMode={onlineMode} headingId="calendar-activity-dialog-heading" headingLevel={2} showTitle={false} disclosures={recordDisclosures[selectedCalendarActivity] ?? { telemetry: false, splits: true, route: false }} onDisclosureChange={(name, open) => setRecordDisclosures(current => { const prior = current[selectedCalendarActivity] ?? { telemetry: false, splits: true, route: false }; return prior[name] === open ? current : { ...current, [selectedCalendarActivity]: { ...prior, [name]: open } }; })} afterCore={data && date.startsWith(month) && scheduleReadStatus === "effective" ? <section className="calendar-plan-context" aria-label="Matched planned session">
+            {daySessions.filter(session => session.completion?.activityId === selectedCalendarActivity).map(session => renderSessionCard(session))}
+            {!daySessions.some(session => session.completion?.activityId === selectedCalendarActivity) ? <p className="adjustment-cue">No confirmed planned-session match in the active plan. Recorded metrics remain separate.</p> : null}
+            {onlineMode && data.planId ? <CalendarRunMatch planId={data.planId} sessions={daySessions} activityId={activityRecord.activity.id} /> : null}
+          </section> : <p role="status">The planned-session match could not be verified while the calendar loads.</p>} />
+        </> : null}
       </div> : <>
-      {daySessions.map(session => {
+      {displayedSessions.map(session => {
         if (!onlineMode || !registration.data || !data?.planId || session.kind !== "run" || session.status === "skipped") return null;
         const race = matchingRace(session);
         // A stale month must never show an existing registration as a new entry.
@@ -1495,7 +1621,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       })}
       {selectedDetail.kind === "day" && activitiesReadStatus === "unavailable" ? <div className="coach-status coach-status--error" role="alert"><p>Recorded activities could not be loaded. Retry the calendar to check this date.</p><button className="button button-secondary" type="button" onClick={refresh}>Retry calendar</button></div> : null}
       {hasRecords ? <section className="calendar-detail-records" aria-label="Activity records">
-        {dayActivities.map((activity) => {
+        {displayedActivities.map((activity) => {
           const metrics = [activity.distanceMeters > 0 ? formatDistance(activity.distanceMeters) : null, activity.elapsedTimeSeconds > 0 ? formatDuration(activity.elapsedTimeSeconds) : null, activity.averagePaceSecondsPerKm > 0 ? `${formatPace(activity.averagePaceSecondsPerKm)}/km` : null].filter(Boolean).join(" · ");
           return <article className="calendar-activity-summary" key={activity.id}><p className="eyebrow">Recorded activity</p><h3>{activity.title}</h3><p>{metrics || "Recorded metrics unavailable"}</p>
             {onlineMode && data?.planId && scheduleReadStatus === "effective" &&
@@ -1506,8 +1632,8 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
       <DailyWellbeingHistory localDate={date} timezone={planTimezone} />
       <section className="calendar-plan-context" aria-label="Active plan session details">
         <p className="eyebrow">Active plan · session scheduled for this date</p>
-        {daySessions.length > 0
-          ? <>{hasRecords && daySessions.some(s => !s.completion) ? <p className="adjustment-cue">Only workouts you match to a recorded run are marked completed.</p> : null}{daySessions.map((session) => renderSessionCard(session, true))}</>
+        {displayedSessions.length > 0
+          ? <>{hasRecords && daySessions.some(s => !s.completion) ? <p className="adjustment-cue">Only workouts you match to a recorded run are marked completed.</p> : null}{displayedSessions.map((session) => renderSessionCard(session, true))}</>
           : <p className="adjustment-cue">{planRange ? "No session scheduled in the active plan for this date." : planReadStatus === "none" ? "No active plan." : "No scheduled session details available for this date."}</p>}
       </section>
       </>}
@@ -1537,6 +1663,10 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
   };
 
   return <CoachShell page="calendar" title="Calendar" subtitle="Your planned sessions and recorded activities" meta={planTimezone}>
+    <nav className="calendar-workspace-views" aria-label="Calendar views"><button className="button button-secondary" type="button" aria-pressed={view === "month"} onClick={() => switchView("month")}>Month calendar</button><button className="button button-secondary" type="button" aria-pressed={view === "history"} onClick={() => switchView("history")}>Activity history</button></nav>
+    {invalidReference ? <p role="alert" className="coach-status coach-status--error">This calendar item is not available.</p> : null}
+    {view === "history" ? <ActivitiesShell embedded initialData={{ items: [] }} onlineMode={onlineMode} onOpenActivity={(activity, launcher, recoveryId) => openRecord("activity", activity.id, localDateInTimezone(planTimezone, new Date(activity.occurredAt)), launcher, recoveryId)} /> : null}
+    {view === "month" ? <>
       <section className="coach-panel calendar-controls" aria-label="Calendar controls"><div className="calendar-month-toolbar"><button className="button button-secondary" type="button" onClick={() => moveMonth(-1)} aria-label="Previous month">‹</button><label className="calendar-month-picker"><span className="sr-only">Choose month</span><select value={range.month} onChange={(event) => chooseDate(`${event.target.value}-01`, true)} aria-label="Choose month and year">{Array.from({ length: 36 }, (_, index) => { const year = Number(range.month.slice(0, 4)) - 1 + Math.floor(index / 12); const month = String((index % 12) + 1).padStart(2, "0"); return <option value={`${year}-${month}`} key={`${year}-${month}`}>{pickerMonth.format(new Date(`${year}-${month}-01T12:00:00.000Z`))}</option>; })}</select></label><button className="button button-secondary" type="button" onClick={() => moveMonth(1)} aria-label="Next month">›</button><button className="button button-secondary" type="button" onClick={() => { entryPositioned.current = false; entryPositioningCancelled.current = false; chooseDate(today, true); }}>Today</button></div><div className="calendar-utilities"><div className="calendar-legend"><span>● Planned</span><span>● Recorded</span></div>{onlineMode && <SyncLatest />}</div>{races.some(r => r.organised) && <div className="race-key" aria-label="Race registration key">
         <span><b className="race-symbol" aria-hidden="true">○</b> {raceStatusLabel(false)}</span>
         <span><b className="race-symbol" data-done="true" aria-hidden="true">✓</b> {raceStatusLabel(true)}</span>
@@ -1574,6 +1704,7 @@ export function CalendarPage({ initialDate, focusSessionId, onlineMode = false }
     </section>
     </section>{calendarMonthSummaryEnabled ? null : <aside className="calendar-selected-day" aria-label="Selected day">{daySummary(selectedDate)}</aside>}</div>
     {calendarMonthSummaryEnabled ? <><section className="calendar-month-summary-option-08" aria-label={`${range.monthLabel} whole-month totals`}><header><div><p className="eyebrow">Whole-month totals</p><h2>{range.monthLabel}</h2></div><p>1–{lastMonthDay} {range.monthLabel} · Dates use {planTimezone}</p></header><div className="summary-groups"><section className="summary-group summary-group--planned" aria-label="Planned month totals"><h3>{scheduleReadStatus === "approved_fallback" ? "Planned · approved source reference" : "Planned"}</h3>{scheduleReadStatus === "approved_fallback" ? <p className="calendar-summary-source-note">Approved plan reference only; not verified effective-schedule totals.</p> : null}<dl><div><dt>Distance</dt><dd>{planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Unavailable" : planReadStatus === "none" ? "No active plan" : monthTotals.planned.missingRecordCount === 0 ? formatDistance(monthTotals.planned.distanceMeters) : "Incomplete"}</dd></div><div><dt>Duration</dt><dd>{planReadStatus === "active" ? formatMinutes(monthTotals.planned.durationSeconds) : planReadStatus === "none" ? "No active plan" : "Unavailable"}</dd></div><div><dt>Sessions</dt><dd>{planReadStatus === "active" ? monthTotals.planned.sessionCount : "—"}</dd></div></dl></section><section className="summary-group summary-group--recorded" aria-label="Recorded month totals"><h3>Recorded</h3><dl><div><dt>Distance</dt><dd>{monthTotals.recorded.complete ? formatDistance(monthTotals.recorded.distanceMeters) : "Unavailable"}</dd></div><div><dt>Duration</dt><dd>{monthTotals.recorded.complete ? formatMinutes(monthTotals.recorded.durationSeconds) : "Unavailable"}</dd></div><div><dt>Activities</dt><dd>{monthTotals.recorded.complete ? monthTotals.recorded.activityCount : "Unavailable"}</dd></div></dl></section></div></section></> : <details className="calendar-totals"><summary>Training totals and timezone</summary><p className="quiet-copy">Dates use {planTimezone}. Planned totals and recorded totals are separate.</p><div className="calendar-week-totals-list">{range.weeks.map((week) => <div key={week.from}>{renderWeekTotal(week)}</div>)}</div></details>}</> : null}
+    </> : null}
     {renderCalendarDetail()}
     {pending ? <div className="coach-dialog-backdrop"><form ref={pendingModal.dialogRef} onKeyDown={pendingModal.onKeyDown} onSubmit={(event) => { event.preventDefault(); void confirmEdit(); }} className="coach-dialog" role="alertdialog" aria-modal="true" aria-labelledby="calendar-edit-title">
       <h2 id="calendar-edit-title">Confirm {pending.operation}</h2>

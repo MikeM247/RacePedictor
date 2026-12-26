@@ -6,7 +6,6 @@ import type { CloudReadComposition } from "./cloud-read-handlers.ts";
 
 const DEFAULT_TIMEZONE = "Africa/Johannesburg";
 const DAY_MS = 24 * 60 * 60_000;
-const runSports = ["run", "trail_run", "treadmill_run"];
 
 export class CoachContextRecordNotFoundError extends Error {
   constructor() { super("The selected training record is no longer available."); this.name = "CoachContextRecordNotFoundError"; }
@@ -48,7 +47,7 @@ export async function resolveCoachContext(
     activityState = activityItems.length ? "available" : "missing";
   } catch { activityState = "unavailable"; }
 
-  const sessions = allSessions.map(toSessionContext);
+  const sessions = allSessions.map(session => toSessionContext({ ...session, planId: session.planId ?? plan?.id }));
   const todaySessions = sessions.filter((session) => session.date === localDate);
   const todayActiveSessions = todaySessions.filter((session) => session.status !== "skipped");
   const todayScheduled = todayActiveSessions.filter((session) => session.kind !== "rest");
@@ -118,7 +117,7 @@ export async function resolveCoachContext(
   if (input.topic === "reflect" && input.selectedRecord?.type === "activity" && input.selectedRecord.id !== newest?.id) {
     const id = input.selectedRecord.id;
     latestSummary = activityItems.find(item => item.id === id) ?? await composition.activities.findById(scope, id);
-    if (!latestSummary || !runSports.includes(latestSummary.sport)) throw new CoachContextRecordNotFoundError();
+    if (!latestSummary) throw new CoachContextRecordNotFoundError();
     activityState = "available";
   }
   const latestRevision = latestSummary
@@ -184,12 +183,15 @@ export async function resolveCoachContext(
   let selectedTopic: CoachTopic = input.topic ?? suggestedTopic;
   if (selectedTopic === "reflect" && !latestActivity) selectedTopic = "general";
 
+  let selectedSession: NonNullable<CoachContext["selectedSession"]> | undefined;
   if (input.selectedRecord) {
     if (input.selectedRecord.type === "activity" && latestActivity?.id !== input.selectedRecord.id) throw new CoachContextRecordNotFoundError();
     if (input.selectedRecord.type === "session") {
-      const candidate = sessions.find((session) => session.id === input.selectedRecord!.id) ?? (apiNextSession?.id === input.selectedRecord.id ? apiNextSession : null);
-      if (!candidate || (!ambiguousSessions.some((session) => session.id === candidate.id) && candidate.id !== selectedNext?.id)) throw new CoachContextRecordNotFoundError();
-      selectedNext = candidate;
+      const candidate = sessions.find((session) => session.id === input.selectedRecord!.id);
+      // Explicit Calendar selection may be any effective active-plan session. Do not
+      // conflate a selected historical/skipped session with the real next workout.
+      if (!candidate) throw new CoachContextRecordNotFoundError();
+      selectedSession = candidate;
     }
   }
   if (selectedTopic === "reflect" && latestActivity) {
@@ -200,7 +202,10 @@ export async function resolveCoachContext(
   let selectedRecord: CoachRecordReference | null = input.selectedRecord ?? null;
   if (!selectedRecord && selectedTopic === "reflect" && latestActivity) selectedRecord = { type: "activity", id: latestActivity.id };
   if (!selectedRecord && selectedTopic === "prepare" && selectedNext) selectedRecord = { type: "session", id: selectedNext.id };
-  const opening = buildOpening({ selectedTopic, latestActivity, nextSession: selectedNext, todaySchedule, isAmbiguous: isAmbiguous && !input.selectedRecord, hasPlan: planState === "available" });
+  const matchedSession = input.selectedRecord?.type === "activity"
+    ? sessions.find(session => session.completionActivityId === input.selectedRecord!.id)
+    : undefined;
+  const opening = buildOpening({ selectedTopic, latestActivity, nextSession: selectedNext, selectedSession, todaySchedule, isAmbiguous: isAmbiguous && !input.selectedRecord, hasPlan: planState === "available" });
   const goalTitle = goalContext?.goal?.title ?? (plan ? plan.goalId : null);
   const goalTarget = goalContext?.goal?.target ? describeGoalTarget(goalContext.goal.target) : null;
   const sources: CoachContext["sources"] = {
@@ -225,14 +230,16 @@ export async function resolveCoachContext(
     todaySchedule,
     latestActivity,
     nextSession: selectedNext,
+    selectedSession, matchedSession,
     recentActivities,
     wellbeing,
     ambiguousSessionIds: input.selectedRecord ? [] : ambiguousSessions.map((session) => session.id),
   };
   const fingerprint = createHash("sha256").update(stableJson(fingerprintInput), "utf8").digest("hex");
   const actions: CoachContext["actions"] = [{ label: "View race plan", href: "/dashboard/plan", kind: "plan" }];
-  if (latestActivity) actions.push({ label: latestSummary === newest ? "View last activity" : "View activity", href: `/dashboard/activities?activityId=${encodeURIComponent(latestActivity.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "activity" });
-  if (selectedNext) actions.push({ label: "View next session", href: `/dashboard/calendar?date=${encodeURIComponent(selectedNext.date)}&session=${encodeURIComponent(selectedNext.id)}`, kind: "session" });
+  if (latestActivity) actions.push({ label: latestSummary === newest ? "View last activity" : "View activity", href: `/dashboard/calendar?activityId=${encodeURIComponent(latestActivity.id)}&returnTo=%2Fdashboard%2Fcoach`, kind: "activity" });
+  const actionSession = selectedSession ?? selectedNext;
+  if (actionSession) actions.push({ label: selectedSession ? "View selected session" : "View next session", href: `/dashboard/calendar?date=${encodeURIComponent(actionSession.date)}&plannedSessionId=${encodeURIComponent(actionSession.id)}&planId=${encodeURIComponent(actionSession.planId)}&returnTo=%2Fdashboard%2Fcoach`, kind: "session" });
   else actions.push({ label: "Open Calendar", href: `/dashboard/calendar?date=${encodeURIComponent(localDate)}`, kind: "calendar" });
   actions.push({ label: "Add wellbeing check-in", href: "/dashboard/coach#wellbeing", kind: "wellbeing" });
 
@@ -250,6 +257,7 @@ export async function resolveCoachContext(
     todaySchedule,
     latestActivity,
     nextSession: selectedNext,
+    selectedSession, matchedSession,
     recentActivities,
     wellbeing,
     actions: actions.slice(0, 6),
@@ -282,6 +290,8 @@ export function buildCoachInstructions(context: CoachContext) {
         ? { selectedActivity: context.latestActivity }
         : { latestActivity: context.latestActivity }),
       nextSession: context.nextSession,
+      selectedSession: context.selectedSession,
+      matchedSession: context.matchedSession,
       recentActivities: context.recentActivities,
       wellbeing: context.wellbeing,
       sources: context.sources,
@@ -319,10 +329,15 @@ function buildOpening(input: {
   selectedTopic: CoachTopic;
   latestActivity: CoachContext["latestActivity"];
   nextSession: CoachContext["nextSession"];
+  selectedSession?: CoachContext["selectedSession"];
   todaySchedule: CoachContext["todaySchedule"];
   isAmbiguous: boolean;
   hasPlan: boolean;
 }): CoachContext["opening"] {
+  if (input.selectedSession) return {
+    kind: input.selectedTopic === "prepare" ? "prepare" : "general",
+    text: `You selected ${input.selectedSession.title} on ${input.selectedSession.date}${input.selectedSession.status === "skipped" ? " (skipped)" : input.selectedSession.completionActivityId ? " (completed)" : ""}. We can review that specific approved session and its current prescription. Your plan is unchanged.`,
+  };
   if (input.isAmbiguous && input.selectedTopic === "prepare") return {
     kind: "choose",
     text: "More than one session could be next today. Choose the session you mean or open Calendar; I’ll wait before making a session-specific recommendation.",
@@ -366,6 +381,8 @@ function toSessionContext(session: any): NonNullable<CoachContext["nextSession"]
     kind: String(session.kind),
     status: String(session.status ?? "upcoming"),
     revision: Number(session.revision ?? 0),
+    ...(session.prescribedDate ? { prescribedDate: String(session.prescribedDate) } : {}),
+    ...(session.completion?.activityId ? { completionActivityId: String(session.completion.activityId) } : {}),
     purpose: typeof session.purpose === "string" ? session.purpose : null,
     prescription: typeof session.prescription === "string" ? session.prescription : null,
     durationMinutes: Number.isFinite(Number(session.durationMinutes)) ? Number(session.durationMinutes) : null,

@@ -156,7 +156,7 @@ test("every current sensitive API handler uses the route-level security wrapper"
   );
   assert.equal(
     routeFiles.length,
-    110,
+    111,
     "route inventory changed; classify every new route explicitly",
   );
 
@@ -166,6 +166,12 @@ test("every current sensitive API handler uses the route-level security wrapper"
     if (routeFile.href === new URL("run-check-ins/route.ts", apiRoot).href) {
       assert.ok(source.includes('export const GET = withSensitiveRoute(runCheckInRequest, { cloudHandling: "actor-scoped" })'));
       assert.ok(source.includes('export const PUT = withSensitiveRoute(runCheckInRequest, { cloudHandling: "actor-scoped" })'));
+    }
+    if (routeFile.href === new URL("coaching/calendar/sessions/[sessionId]/route.ts", apiRoot).href) {
+      assert.match(source, /export const GET = withSensitiveRoute/);
+      assert.match(source, /handleCloudCalendarSessionLocation/);
+      assert.match(source, /cloudHandling: "actor-scoped"/);
+      assert.doesNotMatch(source, /export const (POST|PUT|PATCH|DELETE)/);
     }
     if (routeFile.href === new URL("coaching/calendar/registrations/route.ts", apiRoot).href) {
       assert.match(source, /export const GET = withSensitiveRoute\(registrationRequest, \{ cloudHandling: "actor-scoped" \}\)/);

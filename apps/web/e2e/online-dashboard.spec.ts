@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAxeClean } from "./test-helpers.ts";
 
-test("Training requests latest sync and checks its status", async ({ page }) => {
+test("Calendar history requests latest sync and checks its status", async ({ page }) => {
   let completed = false;
   let requests = 0;
   let releasePost!: () => void;
@@ -15,9 +15,10 @@ test("Training requests latest sync and checks its status", async ({ page }) => 
     return route.fulfill({ status: route.request().method() === "POST" ? 202 : 200, json: { data: { job } } });
   });
   await page.goto("/dashboard");
-  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" }).click();
-  await expect(page).toHaveURL(/\/dashboard\/activities$/u);
-  await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Calendar" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/calendar(?:\?|$)/u);
+  await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Activity history", exact: true }).click();
   await page.getByRole("button", { name: "Sync", exact: true }).click();
   const sync = page.getByRole("dialog", { name: "Sync with Strava" });
   await sync.getByRole("button", { name: "Sync latest activities" }).click();
@@ -39,14 +40,14 @@ test("Training requests latest sync and checks its status", async ({ page }) => 
   expect(requests).toBe(1);
 });
 
-test("mobile navigation opens Training and marks it current", async ({ page }) => {
+test("mobile navigation opens Calendar and marks it current", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("dialog").getByRole("link", { name: "Training" }).click();
-  await expect(page).toHaveURL(/\/dashboard\/activities$/u);
+  await page.getByRole("dialog").getByRole("link", { name: "Calendar" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/calendar(?:\?|$)/u);
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Training" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
 });
 
 const localDate = (date = new Date()) => {

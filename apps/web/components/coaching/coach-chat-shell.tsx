@@ -19,9 +19,10 @@ import {
 import { coachVoiceCapabilitiesSchema, type CoachVoiceCapabilities } from "../../../../packages/core/src/contracts/coach-voice";
 import { CoachVoiceDictation, stopAllCoachVoice } from "./coach-voice-components";
 import { CoachProgressiveVoiceDictation } from "./coach-progressive-voice-dictation";
-import { createRecoveryContext, readRecoveryContext, recoveryReturnHref } from "../../lib/recovery-context";
+import { createRecoveryContext, readRecoveryContext, recoveryReturnHref, safeRecoveryPath } from "../../lib/recovery-context";
 import { DailyWellbeingCheckIn } from "./daily-wellbeing-check-in";
 import { DashboardNavigation } from "../dashboard/dashboard-navigation";
+import { calendarRecordId } from "../../lib/calendar-item-link";
 import { CoachChatHistory } from "./coach-chat-history";
 import { CoachChatSidebar } from "./coach-chat-sidebar";
 import { MemoryReview } from "./memory-review";
@@ -77,8 +78,8 @@ function recordLabel(context: CoachContext, reference: CoachRecordReference | nu
   if (!reference) return "No training record selected";
   if (reference.type === "activity" && context.latestActivity?.id === reference.id) return context.latestActivity.title;
   if (reference.type === "session") {
-    const session = [context.nextSession, ...context.ambiguousSessions].find((candidate) => candidate?.id === reference.id);
-    return session?.title ?? "Selected training session";
+    const session = [context.selectedSession, context.nextSession, ...context.ambiguousSessions].find((candidate) => candidate?.id === reference.id);
+    return session ? `${session.title} · ${session.date}${session.status === "skipped" ? " (skipped)" : session.completionActivityId ? " (completed)" : ""}` : "Selected training session";
   }
   return "Selected training record";
 }
@@ -145,6 +146,7 @@ export function CoachChatShell() {
   useEffect(() => { setHistoryOpen(false); setSelectedArchive(null); }, [actorId]);
   const [voiceCapabilities, setVoiceCapabilities] = useState<CoachVoiceCapabilities | null>(null);
   const voiceScopeRef = useRef("");
+  const selectedPlanGuard = useRef<{ id: string; planId: string } | null>(null);
 
   function acceptConversation(latest: CoachConversationState) {
     if (latest.generation < generationRef.current) return false;
@@ -265,7 +267,7 @@ export function CoachChatShell() {
   const refreshContext = useCallback(async (nextTopic = topic, nextRecord = selectedRecord) => {
     const epoch = epochRef.current;
     const query = new URLSearchParams({ topic: nextTopic });
-    if (nextRecord) { query.set("recordType", nextRecord.type); query.set("recordId", nextRecord.id); }
+    if (nextRecord) { query.set("recordType", nextRecord.type); query.set("recordId", nextRecord.id); if (selectedPlanGuard.current?.id === nextRecord.id && nextRecord.type === "session") query.set("planId", selectedPlanGuard.current.planId); }
     const result = await requestJson(`/api/v1/coaching/chat/context?${query}`, { cache: "no-store" });
     const latest = validContext(result);
     if (epoch !== epochRef.current || archivingRef.current) return latest;
@@ -318,10 +320,24 @@ export function CoachChatShell() {
       if (!restore && typeof savedDraft === "string") setDraft(savedDraft);
       const savedTopicIsValid = savedTopic === "reflect" || savedTopic === "prepare" || savedTopic === "general";
       const checkInId = !loadedRef.current && !recovery ? params.get("activityId") : null;
-      const selectedTopic: CoachTopic | null = checkInId ? "reflect" : recovery?.kind === "coach" && recovery.coach
+      const recordType = params.get("recordType");
+      const recordId = params.get("recordId");
+      const hasExplicit = !loadedRef.current && (recordType !== null || recordId !== null || checkInId !== null);
+      let explicit: CoachRecordReference | null = null;
+      if (hasExplicit) {
+        const type = checkInId ? "activity" : recordType;
+        const id = checkInId ?? recordId;
+        if ((type !== "activity" && type !== "session") || !id || !calendarRecordId.test(id)) throw new Error("The selected training record is not available.");
+        explicit = { type, id };
+        const planId = params.get("planId");
+        if (type === "session" && planId) { if (!calendarRecordId.test(planId)) throw new Error("The selected planned session is not available."); selectedPlanGuard.current = { id, planId }; }
+        const returnTo = safeRecoveryPath(params.get("returnTo"), "");
+        if (returnTo.startsWith("/dashboard/calendar")) setRecoveryReturn(returnTo);
+      }
+      const selectedTopic: CoachTopic | null = explicit ? (explicit.type === "activity" ? "reflect" : "prepare") : recovery?.kind === "coach" && recovery.coach
         ? recovery.coach.topic
         : savedTopicIsValid ? savedTopic : null;
-      let selected: CoachRecordReference | null = checkInId ? { type: "activity", id: checkInId } : recovery?.kind === "coach" ? recovery.coach?.selectedRecord ?? null : selectedRecord;
+      let selected: CoachRecordReference | null = explicit ? explicit : recovery?.kind === "coach" ? recovery.coach?.selectedRecord ?? null : selectedRecord;
       if (!selected && savedRecord && recovery?.kind !== "coach") {
         try { selected = JSON.parse(savedRecord) as CoachRecordReference; } catch { selected = null; }
       }
@@ -330,15 +346,17 @@ export function CoachChatShell() {
         (async () => {
           const query = new URLSearchParams();
           if (selectedTopic) query.set("topic", selectedTopic);
-          if (selected) { query.set("recordType", selected.type); query.set("recordId", selected.id); }
+          if (selected) { query.set("recordType", selected.type); query.set("recordId", selected.id); if (selectedPlanGuard.current?.id === selected.id && selected.type === "session") query.set("planId", selectedPlanGuard.current.planId); }
           return validContext(await requestJson(`/api/v1/coaching/chat/context?${query}`, { cache: "no-store" }));
         })(),
       ]);
       if (epoch !== epochRef.current || archivingRef.current || latestConversation.generation < generationRef.current) return;
       const savedGeneration = Number(sessionStorage.getItem(`${prefix}${activeAthleteId}.generation`));
       const changedGeneration = (loadedRef.current && latestConversation.generation > generationRef.current) || (savedGeneration > 0 && savedGeneration !== latestConversation.generation);
+      if (explicit && (latestContext.selectedRecord?.type !== explicit.type || latestContext.selectedRecord?.id !== explicit.id)) throw new Error("The selected training record is not available.");
+      if (selectedPlanGuard.current && latestContext.selectedSession?.planId !== selectedPlanGuard.current.planId) throw new Error("The selected planned session belongs to a different approved plan.");
       acceptConversation(latestConversation);
-      if (changedGeneration && !checkInId) {
+      if (changedGeneration && !hasExplicit) {
         setSending(false); setOlderLoading(false); setRecoveryReturn(null);
         setTopic("general"); setSelectedRecord(null);
         const fresh = validContext(await requestJson("/api/v1/coaching/chat/context?topic=general", { cache: "no-store" }));
@@ -436,16 +454,23 @@ export function CoachChatShell() {
     return () => window.clearInterval(timer);
   }, [context, refreshContext]);
 
+  function clearExplicitItemLink() {
+    const url = new URL(window.location.href);
+    selectedPlanGuard.current = null;
+    for (const key of ["recordType", "recordId", "activityId", "planId"]) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }
+
   async function chooseTopic(nextTopic: CoachTopic) {
     if (archivingRef.current) return;
-    setTopic(nextTopic); setSelectedRecord(null); setFailure(null);
+    clearExplicitItemLink(); setTopic(nextTopic); setSelectedRecord(null); setFailure(null);
     try { await refreshContext(nextTopic, null); }
     catch (error) { setLoadError(error instanceof Error ? error.message : "Training context is temporarily unavailable."); }
   }
 
   async function selectRecord(reference: CoachRecordReference) {
     if (archivingRef.current) return;
-    setSelectedRecord(reference); setFailure(null);
+    clearExplicitItemLink(); setSelectedRecord(reference); setFailure(null);
     try { await refreshContext(topic, reference); }
     catch (error) { setLoadError(error instanceof Error ? error.message : "That training record is no longer available."); }
   }
@@ -538,7 +563,7 @@ export function CoachChatShell() {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(archiveRequestRef.current),
       }));
       if (epoch !== epochRef.current) return;
-      acceptConversation(result.conversation); archiveRequestRef.current = null;
+      acceptConversation(result.conversation); clearExplicitItemLink(); archiveRequestRef.current = null;
       setDiscardError(""); setDiscardConflict(false);
       setFailure(null); setPending(false); setSending(false); setOlderLoading(false); setTopic("general"); setSelectedRecord(null); setRecoveryReturn(null);
       try {
@@ -584,7 +609,7 @@ export function CoachChatShell() {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(discardRequestRef.current),
       }));
       if (epoch !== epochRef.current) return false;
-      acceptConversation(result.conversation); discardRequestRef.current = null;
+      acceptConversation(result.conversation); clearExplicitItemLink(); discardRequestRef.current = null;
       setFailure(null); setPending(false); setSending(false); setOlderLoading(false); setDraft(""); setTopic("general"); setSelectedRecord(null); setRecoveryReturn(null);
       setDiscardError(""); setDiscardConflict(false);
       try {
@@ -624,7 +649,7 @@ export function CoachChatShell() {
     });
     const url = new URL(href, "https://racepredictor.invalid");
     url.searchParams.set("recovery", recovery.id);
-    if (url.pathname === "/dashboard/activities") url.searchParams.set("returnTo", "/dashboard/coach");
+    if (url.pathname === "/dashboard/activities" || url.pathname === "/dashboard/calendar") url.searchParams.set("returnTo", "/dashboard/coach");
     return `${url.pathname}${url.search}${url.hash}`;
   }
 
@@ -735,7 +760,7 @@ export function CoachChatShell() {
       mobileActions={<button ref={mobileActionsTriggerRef} className="coach-mobile-actions-trigger" type="button" aria-label="Conversation actions" aria-haspopup="dialog" aria-expanded={conversationActionsOpen} onClick={() => setConversationActionsOpen(true)}><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg></button>}
     />
     <main id="dashboard-main-content" className="dashboard-main coach-v2-main" tabIndex={-1} aria-label="Coach chat">
-      {recoveryReturn ? <div className="coach-v2-return-note"><span>You’re back from a training record.</span><button type="button" onClick={() => setRecoveryReturn(null)} aria-label="Dismiss return message">×</button></div> : null}
+      {recoveryReturn ? <div className="coach-v2-return-note"><span>{recoveryReturn.startsWith("/dashboard/calendar") ? <Link href={recoveryReturn}>Return to Calendar item</Link> : "You’re back from a training record."}</span><button type="button" onClick={() => setRecoveryReturn(null)} aria-label="Dismiss return message">×</button></div> : null}
       <div className="coach-chat-workspace">
       <CoachChatSidebar key={actorId ?? "signed-out"} actorId={actorId} ready={loadState === "ready"} generation={conversation.generation} messages={messages} timezone={context?.timezone ?? "Africa/Johannesburg"} canStart={!archiving && loadState === "ready" && !archiveError && !discardError} onNew={() => void archiveChat()} onOpen={(archive, trigger) => { historyReturnFocusRef.current = trigger; setSelectedArchive(archive); setHistoryOpen(true); }} />
       <section className="coach-chat-panel" aria-label="Conversation with ORBIT">
@@ -758,7 +783,7 @@ export function CoachChatShell() {
         {context ? <div className="coach-context-row">
           <span className="coach-context-label">{topic === "reflect" ? "REFLECTING ON" : topic === "prepare" ? "GETTING READY FOR" : "TRAINING CONTEXT"}</span>
           {context.ambiguousSessions.length > 1 && topic === "prepare" && !selectedRecord ? <div className="coach-record-choices" role="group" aria-label="Choose a session to prepare for">{context.ambiguousSessions.map((session) => <button key={session.id} type="button" onClick={() => void selectRecord({ type: "session", id: session.id })}>{session.title} · {session.date}</button>)}</div> : <strong title={recordLabel(context, selectedRecord)}>{recordLabel(context, selectedRecord)}</strong>}
-          {selectedRecord ? <button className="coach-change-context" type="button" onClick={() => { setSelectedRecord(null); void refreshContext(topic, null); }}>Change</button> : null}
+          {selectedRecord ? <button className="coach-change-context" type="button" onClick={() => { clearExplicitItemLink(); setSelectedRecord(null); void refreshContext(topic, null); }}>Change</button> : null}
           {context.latestActivity && topic !== "reflect" ? <button className="coach-context-chip" type="button" onClick={() => void selectRecord({ type: "activity", id: context.latestActivity!.id })}>Last activity · {context.latestActivity.title}</button> : null}
           {context.nextSession && topic !== "prepare" ? <button className="coach-context-chip" type="button" onClick={() => void selectRecord({ type: "session", id: context.nextSession!.id })}>Next session · {context.nextSession.title}</button> : null}
         </div> : null}
@@ -782,7 +807,7 @@ export function CoachChatShell() {
         </div>
         {pending && leaseMayHaveExpired ? <div className="coach-v2-error coach-turn-error" role="status"><p>The reply may have stopped before it was saved. You can safely recover this message.</p><button type="button" disabled={archiving || sending} onClick={() => void retryReply()}>{sending ? "Recovering…" : "Recover reply"}</button></div> : null}
         {failure && messages.length ? <div className="coach-v2-error coach-turn-error" role="alert"><p>{failure.message}</p>{retryable && !(pending && leaseMayHaveExpired) ? <button type="button" disabled={archiving || sending} onClick={() => void retryReply()}>{sending ? "Retrying…" : "Retry reply"}</button> : null}</div> : null}
-        {context?.actions.length ? <div className="coach-action-row" aria-label="Training details">{context.actions.filter((action) => action.kind !== "wellbeing").map((action) => { const href = action.href; const record = action.kind === "activity" && context.latestActivity ? { type: "activity" as const, id: context.latestActivity.id } : action.kind === "session" && context.nextSession ? { type: "session" as const, id: context.nextSession.id } : selectedRecord; return <Link className={`coach-action-link coach-action-link--${action.kind}`} id={`coach-action-${action.kind}`} key={`${action.kind}-${href}`} href={href} onClick={(event) => navigateWithCoachContext(event, href, record)} onAuxClick={(event) => navigateWithCoachContext(event, href, record)}>{action.label} <span aria-hidden="true">↗</span></Link>; })}</div> : null}
+        {context?.actions.length ? <div className="coach-action-row" aria-label="Training details">{context.actions.filter((action) => action.kind !== "wellbeing").map((action) => { const href = action.href; const record = action.kind === "activity" && context.latestActivity ? { type: "activity" as const, id: context.latestActivity.id } : action.kind === "session" && (context.selectedSession ?? context.nextSession) ? { type: "session" as const, id: (context.selectedSession ?? context.nextSession)!.id } : selectedRecord; return <Link className={`coach-action-link coach-action-link--${action.kind}`} id={`coach-action-${action.kind}`} key={`${action.kind}-${href}`} href={href} onClick={(event) => navigateWithCoachContext(event, href, record)} onAuxClick={(event) => navigateWithCoachContext(event, href, record)}>{action.label} <span aria-hidden="true">↗</span></Link>; })}</div> : null}
         <form className="coach-composer" onSubmit={(event) => { if (voiceBusy) { event.preventDefault(); return; } void submitMessage(event); }}>
           <label className="coach-composer-label sr-only" htmlFor="coach-message-input">Message ORBIT</label>
           {voiceCapabilities?.progressiveDictation?.available && context ? <CoachProgressiveVoiceDictation
@@ -842,7 +867,7 @@ export function CoachChatShell() {
         </div>
         {context ? <div className="coach-context-sheet-details">
           <div><span>{topic === "reflect" ? "REFLECTING ON" : topic === "prepare" ? "GETTING READY FOR" : "CURRENT CONTEXT"}</span><strong>{mobileSubject}</strong></div>
-          {selectedRecord ? <button className="coach-change-context" type="button" onClick={() => { setSelectedRecord(null); void refreshContext(topic, null); }}>Change</button> : null}
+          {selectedRecord ? <button className="coach-change-context" type="button" onClick={() => { clearExplicitItemLink(); setSelectedRecord(null); void refreshContext(topic, null); }}>Change</button> : null}
           {topic === "prepare" && context.ambiguousSessions.length > 1 ? <div className="coach-context-sheet-options" role="group" aria-label="Choose a session to prepare for">{context.ambiguousSessions.map((session) => <button key={session.id} type="button" onClick={async () => { await selectRecord({ type: "session", id: session.id }); setContextSheetOpen(false); }}>{session.title} · {session.date}</button>)}</div> : null}
           {context.latestActivity && topic !== "reflect" ? <button className="coach-context-sheet-option" type="button" onClick={async () => { await selectRecord({ type: "activity", id: context.latestActivity!.id }); setContextSheetOpen(false); }}>Use last activity · {context.latestActivity.title}</button> : null}
           {context.nextSession && topic !== "prepare" ? <button className="coach-context-sheet-option" type="button" onClick={async () => { await selectRecord({ type: "session", id: context.nextSession!.id }); setContextSheetOpen(false); }}>Use next session · {context.nextSession.title}</button> : null}
@@ -860,7 +885,7 @@ export function CoachChatShell() {
         <p className="coach-context-sheet-intro">This check-in is optional and only saved if you choose to submit it.</p>
         {context ? <DailyWellbeingCheckIn key={`${context.timezone}-${context.localDate}`} timezone={context.timezone} date={context.localDate} compact={false} dailyModal={false} onSaved={() => { void refreshContext(); }} /> : null}
       </NativeModal>
-      {recoveryReturn ? <div className="coach-v2-return-link"><Link href={recoveryReturn}>Return to your previous conversation position</Link></div> : null}
+      {recoveryReturn ? <div className="coach-v2-return-link"><Link href={recoveryReturn}>{recoveryReturn.startsWith("/dashboard/calendar") ? "Return to Calendar item" : "Return to your previous conversation position"}</Link></div> : null}
     </main>
   </div>;
 }

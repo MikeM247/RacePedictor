@@ -1,18 +1,22 @@
-import { ActivitiesShell } from "../../../components/activities/activities-shell";
-import { getActivities } from "../../../lib/local-activities-data-source";
-import { shouldRenderOnlineUi } from "../../../lib/server/online-ui-mode.ts";
+import { redirect } from "next/navigation";
+import { calendarRecordId, validCalendarDate } from "../../../lib/calendar-item-link";
+import { safeRecoveryPath } from "../../../lib/recovery-context";
 
 export const dynamic = "force-dynamic";
 
-export default function ActivitiesPage() {
-  if (shouldRenderOnlineUi()) {
-    return <ActivitiesShell initialData={{ items: [] }} onlineMode />;
+// Preserve bookmarks and recoverable context; there is no separate Training destination.
+export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const source = await searchParams;
+  const params = new URLSearchParams({ view: "history" });
+  if (typeof source.activityId === "string") {
+    params.set("activityId", calendarRecordId.test(source.activityId) ? source.activityId : "!");
+    if (source.returnTo || source.recovery) params.delete("view");
   }
-  try {
-    const initialData = getActivities({ limit: 40 });
-    return <ActivitiesShell initialData={initialData} />;
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "Unknown data error";
-    return <ActivitiesShell initialData={{ items: [] }} initialError={`Activities could not be loaded. ${detail}`} />;
+  if (typeof source.date === "string" && validCalendarDate(source.date)) params.set("date", source.date);
+  if (typeof source.recovery === "string" && calendarRecordId.test(source.recovery)) params.set("recovery", source.recovery);
+  if (typeof source.returnTo === "string") {
+    const target = safeRecoveryPath(source.returnTo, "/dashboard/calendar?view=history");
+    params.set("returnTo", target);
   }
+  redirect("/dashboard/calendar?" + params);
 }

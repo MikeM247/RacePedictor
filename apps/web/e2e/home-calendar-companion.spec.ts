@@ -342,7 +342,7 @@ test("one record read can recover independently and future-dated records remain 
   await page.goto(`/dashboard/calendar?date=${date}`);
   await page.getByRole("complementary", { name: "Selected day" }).getByRole("button", { name: "View activity: Recorded run 2" }).click();
   const dialog = page.getByRole("dialog", { name: /^Day details/ });
-  await expect(dialog.getByRole("alert")).toContainText("Controlled record outage");
+  await expect(dialog.getByRole("alert")).toContainText("Activity details are temporarily unavailable");
   fail = false;
   await dialog.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(dialog).toContainText("Run at a glance");

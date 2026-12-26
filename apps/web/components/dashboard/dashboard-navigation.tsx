@@ -29,7 +29,6 @@ export function DashboardNavigation({ activePage, mobileIdentity, mobileActions 
   const primaryLinks: NavigationLink[] = [
     { page: "home", href: "/dashboard", label: "Home" },
     ...(coachAvailable ? [{ page: "coach" as const, href: "/dashboard/coach", label: "Coach" }] : []),
-    { page: "training", href: "/dashboard/activities", label: "Training" },
     { page: "calendar", href: "/dashboard/calendar", label: "Calendar" },
     { page: "readiness", href: "/dashboard/readiness", label: "Readiness" },
   ];

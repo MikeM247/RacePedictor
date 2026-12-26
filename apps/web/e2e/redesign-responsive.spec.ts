@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const widths = [320, 375, 390, 414, 767, 768, 1024, 1199, 1200, 1440];
 const routes = [
   ["/dashboard", "Home"],
-  ["/dashboard/activities", "Training"],
+  ["/dashboard/activities", "Calendar"],
   ["/dashboard/plan", "Plan"],
   ["/dashboard/calendar", "Calendar"],
   ["/dashboard/data-quality", "Data Quality"],

@@ -62,3 +62,9 @@
     padding-inline: calc(max(0px, (100% - var(--dashboard-frame-width)) / 2) + var(--dashboard-gutter) + var(--calendar-inset, 0px));
   }
 }
+
+.shared-dashboard-theme .calendar-week-total .calendar-week-total-fact { flex: 0 1 auto; min-width: 110px; }
+@media (max-width: 767px) {
+  .shared-dashboard-theme .week-purpose { flex-basis: 100%; }
+  .shared-dashboard-theme .calendar-week-total .calendar-week-total-fact { flex: 1 1 40%; }
+}

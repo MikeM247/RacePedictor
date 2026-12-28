@@ -1,5 +1,13 @@
 # API_CONTRACT
 
+## Calendar weekly purpose and progress
+
+Calendar GET may include `planVersion` and `weekPurposes` for the active plan. Each Monday has the approved `weeklyStructure.focus`, a nullable owner override, revision and edit permission. Plan authors can supply a short purpose through the existing focus field. Local plans display their approved focus read-only. Older responses and unavailable supplementary reads leave the calendar usable.
+
+A signed-in cloud owner may POST `{ planId, planVersion, monday, revision, purpose }` to `/api/v1/coaching/calendar`. Use the plan-local Monday as YYYY-MM-DD, revision 0 for the first edit and a single line of up to 120 characters. Null restores plan focus. The server appends an athlete-scoped revision to `week_purposes` and returns the saved Monday, revision and purpose. Stale revisions, inactive plans and unknown weeks return 409. Apply migration `20261224090000_week_purposes` and regenerate Prisma before enabling writes. Approved plan history, hashes and sessions remain unchanged.
+
+Weekly progress compares confirmed run matches against non-skipped effective runs due through today in the plan timezone. Unmatched eligible runs appear separately. Distance targets require complete coverage. The current plan contract has no structured ascent target. Imports may encode missing ascent as zero, so only positive readings contribute to verified coverage.
+
 ## Calendar month-summary response metadata (1 November 2026)
 
 `GET /api/v1/coaching/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` retains its existing inclusive date-range contract and adds two defaulted response fields in `calendarRouteDataSchema`:

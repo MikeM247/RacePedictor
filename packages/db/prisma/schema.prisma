@@ -874,6 +874,7 @@ model RunSessionMatch {
 }
 
 model TrainingPlanProjection {
+  weekPurposes WeekPurpose[]
   externalCoachProposals ExternalCoachProposal[]
   runMatches RunSessionMatch[]
   raceRegistrations RaceRegistration[]
@@ -1299,4 +1300,19 @@ model RaceRegistration {
   @@id([userId, athleteId, planId, sessionId])
   @@index([athleteId, planId])
   @@map("race_registrations")
+}
+
+model WeekPurpose {
+  athleteId   String
+  planId      String
+  planVersion Int
+  monday      String
+  revision    Int
+  purpose     String? @db.VarChar(120)
+  userId      String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  projection  TrainingPlanProjection @relation(fields: [athleteId, planId], references: [athleteId, planId], onDelete: Cascade)
+
+  @@id([athleteId, planId, planVersion, monday, revision])
+  @@map("week_purposes")
 }

@@ -158,3 +158,41 @@ test("session links retain their detail target and browser return preserves the 
   await expect(page.getByLabel("Choose month and year")).toHaveValue("2026-11");
   await expect(page.locator("#calendar-day-2026-11-01")).toBeInViewport();
 });
+
+for (const width of [390, 1440]) test(`weekly purpose and due progress at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await installCalendarFixtures(page);
+  const monday = "2026-10-26";
+  const week = { monday, focus: "Synthetic focus", revision: 0, purpose: null as string | null, editable: true };
+  await page.route("**/api/v1/coaching/calendar**", route => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const body = request.postDataJSON();
+      expect(body).toMatchObject({ planId: plan.id, planVersion: 1, monday, revision: week.revision });
+      week.purpose = body.purpose;
+      week.revision++;
+      return route.fulfill({ json: { data: week } });
+    }
+    const params = new URL(request.url()).searchParams;
+    return route.fulfill({ json: { data: {
+      from: params.get("from"), to: params.get("to"), planId: plan.id, planVersion: 1, weekPurposes: [week],
+      timezone: plan.timezone, activities: [activity], planReadStatus: "active", scheduleReadStatus: "effective",
+      sessions: [{ ...workout, completion: { id: "match", activityId: activity.id } }],
+    } } });
+  });
+  await page.goto("/dashboard/calendar");
+  const ribbon = page.locator(".calendar-week-total").first();
+  await expect(ribbon).toContainText("Synthetic focus");
+  await expect(ribbon.getByRole("progressbar", { name: /Runs · 1 matched \/ 1 due/ })).toBeVisible();
+  await expect(ribbon).toContainText("30 m recorded");
+  await ribbon.getByText("Edit purpose").click();
+  await ribbon.getByLabel("Week purpose").fill("Synthetic revision");
+  await ribbon.getByText("Save", { exact: true }).click();
+  await expect(ribbon).toContainText("Synthetic revision");
+  await page.reload();
+  await expect(ribbon).toContainText("Synthetic revision");
+  expect(await ribbon.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await ribbon.getByText("Edit purpose").click();
+  await ribbon.getByText("Use plan focus").click();
+  await expect(ribbon).toContainText("Synthetic focus");
+});

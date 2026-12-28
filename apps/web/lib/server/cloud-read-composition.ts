@@ -1,3 +1,4 @@
+import { readWeekPurposes } from "./week-purposes.ts";
 import {
   getCloudPrismaClient,
   PrismaCloudActivityRepository,
@@ -27,6 +28,7 @@ function buildComposition() {
   const prisma = getCloudPrismaClient();
   return Object.freeze({
     readCoachingReview,
+    readWeekPurposes,
     activities: new PrismaCloudActivityRepository({ prisma }),
     coaching: new PrismaCloudCoachingRepository({ prisma }),
     goalContexts: new PrismaTrainingPlanGoalContextRepository({ prisma }),

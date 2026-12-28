@@ -45,7 +45,7 @@ import { RaceRegistration, raceStatusLabel } from "./race-registration";
 import { emptyRegistration, reminderDue } from "../../lib/race-registration";
 import { CalendarDaySummary } from "./calendar-day-summary";
 import { calendarDayRecords, compactCalendarMetric } from "../../lib/calendar-display";
-import { calculateCalendarTotals } from "../../lib/calendar-totals";
+import { weeklyProgress, calculateCalendarTotals } from "../../lib/calendar-totals";
 import { useModalKeyboard } from "./use-modal-keyboard";
 import { acquireBodyScrollLock } from "../../lib/body-scroll-lock";
 import {
@@ -971,6 +971,8 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
   localDateInTimezone(timezone); // Reject invalid zones before replacing a usable snapshot.
   return {
     timezone,
+    planVersion: data.planVersion,
+    weekPurposes: data.weekPurposes,
     planId: data.planId,
     sessions: normalizeCalendarSessions(data),
     activities: normalizeCalendarActivities(data),
@@ -978,6 +980,58 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
     planReadStatus: data.planReadStatus,
     scheduleReadStatus: data.scheduleReadStatus,
   };
+}
+
+function WeekPurpose({ week, planId, planVersion }: {
+  week: NonNullable<CalendarSnapshot["weekPurposes"]>[number]; planId: string; planVersion: number;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function save(purpose: string | null) {
+    setSaving(true);
+    setError("");
+    try {
+      await apiRequest("/api/v1/coaching/calendar", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ planId, planVersion, monday: week.monday, revision: week.revision, purpose }),
+      });
+      setDraft(null);
+      window.dispatchEvent(new Event("plan-changed"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save week purpose.");
+    } finally { setSaving(false); }
+  }
+  return <div className="week-purpose">
+    {draft === null ? <>
+      <b>{week.purpose ? "Your purpose" : "Plan focus"} · </b>{week.purpose ?? week.focus}
+      {week.editable && <button type="button" onClick={() => { setError(""); setDraft(week.purpose ?? ""); }}>Edit purpose</button>}
+    </> : <form onSubmit={event => { event.preventDefault(); if (draft.trim()) void save(draft.trim()); }}>
+      <input aria-label="Week purpose" autoFocus value={draft} maxLength={120} required disabled={saving} onChange={event => setDraft(event.target.value)} />
+      <button disabled={saving || !draft.trim()}>Save</button>
+      {week.purpose && <button type="button" disabled={saving} onClick={() => void save(null)}>Use plan focus</button>}
+      <button type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+      {error && <div role="alert">{error}</div>}
+    </form>}
+  </div>;
+}
+
+function WeekProgress({ progress }: { progress: ReturnType<typeof weeklyProgress> }) {
+  const { matched, due, planned, extra, recorded } = progress;
+  const ascent = (row: typeof matched) => !row.coverage ? "unknown" :
+    `${Math.round(row.ascent)} m${row.coverage < row.count ? ` (partial, ${row.coverage}/${row.count})` : ""}`;
+  const metric = (label: string, value: number, goal: number | null, full: number | null, scale = 1) => {
+    const show = (n: number | null) => n === null ? "unknown" : Number((n / scale).toFixed(2));
+    const text = `${label} · ${show(value)} matched / ${show(goal)} due · ${show(full)} weekly`;
+    return <div>{text}{goal !== null && goal > 0 && <progress aria-label={text} max={goal} value={Math.min(goal, value)} />}</div>;
+  };
+  return <div className="week-progress">
+    {metric("Runs", matched.count, due.count, planned.count)}
+    {metric("Minutes", matched.minutes, due.minutes, planned.minutes)}
+    {metric("km", matched.meters, due.meters, planned.meters, 1000)}
+    <div>Ascent · {ascent(recorded)} recorded · {ascent(matched)} matched · no target</div>
+    {extra.count > 0 && <div className="week-extra">Outside due matches · {extra.count} runs · {Number((extra.meters / 1000).toFixed(2))} km · {Math.round(extra.minutes)} min · ascent {ascent(extra)}</div>}
+  </div>;
 }
 
 export function CalendarPage({ initialDate, focusSessionId, focusActivityId, focusPlanId, invalidReference = false, initialHistory = false, onlineMode = false }: { initialDate?: string; focusSessionId?: string; focusActivityId?: string; focusPlanId?: string; invalidReference?: boolean; initialHistory?: boolean; onlineMode?: boolean }) {
@@ -1650,10 +1704,17 @@ export function CalendarPage({ initialDate, focusSessionId, focusActivityId, foc
   const formatMinutes = (seconds: number) => `${Math.floor(seconds / 60)}m`;
   const renderWeekTotal = (week: { from: string; to: string }) => {
     const totals = weekTotals(week);
+    const purpose = data?.weekPurposes?.find(item => item.monday === week.from);
+    const progress = weeklyProgress(week.from, week.to, today, sessions, activities);
     return <aside className="calendar-week-total" aria-label={`Totals for week of ${formatCoachingDate(week.from, planTimezone)}`}>
-      <time>Week of {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: planTimezone }).format(new Date(`${week.from}T12:00:00.000Z`))}</time>
+      <time>Week of {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${week.from}T12:00:00.000Z`))}</time>
+      {purpose && data?.planId && data.planVersion !== undefined && <WeekPurpose
+        key={JSON.stringify([data.planId, data.planVersion, week.from, purpose.revision])}
+        week={purpose} planId={data.planId} planVersion={data.planVersion} />}
       <div className="calendar-week-total-fact calendar-week-total-fact--recorded"><span>Recorded</span><strong>{totals.recorded.complete ? formatDistance(totals.recorded.distanceMeters) : "Unavailable"}<small> distance</small></strong><details><summary>Duration and count</summary><span>{totals.recorded.complete ? `${formatMinutes(totals.recorded.durationSeconds)} · ${totals.recorded.activityCount} ${totals.recorded.activityCount === 1 ? "activity" : "activities"}` : "Recorded totals unavailable"}</span></details></div>
       <div className="calendar-week-total-fact calendar-week-total-fact--planned"><span>{scheduleReadStatus === "approved_fallback" ? "Approved source" : "Planned"}</span><strong>{planReadStatus === "none" ? "No active plan" : planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Unavailable" : totals.planned.missingRecordCount > 0 ? "Incomplete" : formatDistance(totals.planned.distanceMeters)}{planReadStatus === "active" && scheduleReadStatus === "effective" && totals.planned.missingRecordCount === 0 ? <small> distance</small> : null}</strong><details><summary>Duration and count</summary><span>{planReadStatus === "none" ? "No active plan" : planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Plan totals unavailable" : `${formatMinutes(totals.planned.durationSeconds)} · ${totals.planned.sessionCount} ${totals.planned.sessionCount === 1 ? "session" : "sessions"}${scheduleReadStatus === "approved_fallback" ? " · reference only" : ""}`}</span></details></div>
+      {planReadStatus === "active" && scheduleReadStatus === "effective" && activitiesReadStatus === "available" &&
+        week.from <= today && (progress.planned.count > 0 || progress.recorded.count > 0) && <WeekProgress progress={progress} />}
     </aside>;
   };
 

@@ -45,7 +45,7 @@ import { RaceRegistration, raceStatusLabel } from "./race-registration";
 import { emptyRegistration, reminderDue } from "../../lib/race-registration";
 import { CalendarDaySummary } from "./calendar-day-summary";
 import { calendarDayRecords, compactCalendarMetric } from "../../lib/calendar-display";
-import { weeklyProgress, calculateCalendarTotals } from "../../lib/calendar-totals";
+import { periodProgress, calculateCalendarTotals } from "../../lib/calendar-totals";
 import { useModalKeyboard } from "./use-modal-keyboard";
 import { acquireBodyScrollLock } from "../../lib/body-scroll-lock";
 import {
@@ -972,6 +972,7 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
   return {
     timezone,
     planVersion: data.planVersion,
+    monthContext: data.monthContext,
     weekPurposes: data.weekPurposes,
     planId: data.planId,
     sessions: normalizeCalendarSessions(data),
@@ -982,9 +983,13 @@ function parseMonth(value: unknown, range: { from: string; to: string }): Calend
   };
 }
 
-function WeekPurpose({ week, planId, planVersion }: {
-  week: NonNullable<CalendarSnapshot["weekPurposes"]>[number]; planId: string; planVersion: number;
+function PeriodPurpose({ entry, planId, planVersion }: {
+  entry: NonNullable<CalendarSnapshot["weekPurposes"]>[number] |
+    { month: string; purpose: string | null; revision: number; editable: boolean };
+  planId: string;
+  planVersion: number;
 }) {
+  const monthly = "month" in entry;
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -994,30 +999,31 @@ function WeekPurpose({ week, planId, planVersion }: {
     try {
       await apiRequest("/api/v1/coaching/calendar", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ planId, planVersion, monday: week.monday, revision: week.revision, purpose }),
+        body: JSON.stringify({ planId, planVersion, ...(monthly ? { month: entry.month } : { monday: entry.monday }), revision: entry.revision, purpose }),
       });
       setDraft(null);
       window.dispatchEvent(new Event("plan-changed"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save week purpose.");
+      setError(err instanceof Error ? err.message : "Could not save purpose.");
     } finally { setSaving(false); }
   }
   return <div className="week-purpose">
     {draft === null ? <>
-      <b>{week.purpose ? "Your purpose" : "Plan focus"} · </b>{week.purpose ?? week.focus}
-      {week.editable && <button type="button" onClick={() => { setError(""); setDraft(week.purpose ?? ""); }}>Edit purpose</button>}
+      <b>{monthly ? "Month focus" : entry.purpose ? "Your purpose · " : "Plan focus · "}</b>{monthly && " "}{entry.purpose ?? (monthly ? "Not set" : entry.focus)}
+      {entry.editable && <button type="button" onClick={() => { setError(""); setDraft(entry.purpose ?? ""); }}>Edit purpose</button>}
     </> : <form onSubmit={event => { event.preventDefault(); if (draft.trim()) void save(draft.trim()); }}>
-      <input aria-label="Week purpose" autoFocus value={draft} maxLength={120} required disabled={saving} onChange={event => setDraft(event.target.value)} />
+      <input aria-label={monthly ? "Month purpose" : "Week purpose"} autoFocus value={draft} maxLength={120} required disabled={saving} onChange={event => setDraft(event.target.value)} />
       <button disabled={saving || !draft.trim()}>Save</button>
-      {week.purpose && <button type="button" disabled={saving} onClick={() => void save(null)}>Use plan focus</button>}
+      {entry.purpose && <button type="button" disabled={saving} onClick={() => void save(null)}>{monthly ? "Clear purpose" : "Use plan focus"}</button>}
       <button type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
       {error && <div role="alert">{error}</div>}
     </form>}
   </div>;
 }
 
-function WeekProgress({ progress, totals, planLabel, comparable, missingPlan }: {
-  progress: ReturnType<typeof weeklyProgress>;
+function PeriodProgress({ monthly = false, progress, totals, planLabel, comparable, missingPlan }: {
+  monthly?: boolean;
+  progress: ReturnType<typeof periodProgress>;
   totals: ReturnType<typeof calculateCalendarTotals>;
   planLabel: string;
   comparable: boolean;
@@ -1032,7 +1038,7 @@ function WeekProgress({ progress, totals, planLabel, comparable, missingPlan }: 
     const comparison = comparable && goal !== null && goal > 0
       ? `${show(value)}/${show(goal)}${unit || " due"} · ${Math.round(100 * value / goal)}%` : null;
     return <tr>
-      <th scope="row">{label}
+      <th scope="row"><b>{label}</b>
         {comparison && goal !== null && <>
           <progress aria-label={`${label} matched against due`} aria-valuetext={comparison} max={goal} value={Math.min(goal, value)} />
           <small>{comparison}</small>
@@ -1041,29 +1047,29 @@ function WeekProgress({ progress, totals, planLabel, comparable, missingPlan }: 
       <td>{totals.recorded.complete ? show(total) + unit : "Unavailable"}
         {comparable && <small>{show(value)}{unit} matched</small>}
       </td>
-      <td>{missingPlan || (full === null ? "Incomplete" : show(full) + unit)}
+      <td data-plan={planLabel}>{missingPlan || (full === null ? "Incomplete" : show(full) + unit)}
         {comparable && <small>{goal === null ? "Due target incomplete" : show(goal) + unit + " due so far"}</small>}
       </td>
     </tr>;
   }
   return <details className="week-details">
     <summary>Details</summary>
-    <table aria-label="Weekly training details">
-      <thead><tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">{planLabel} · Full week</th></tr></thead>
+    <table aria-label={monthly ? "Monthly training details" : "Weekly training details"}>
+      <thead><tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">{planLabel} · Full {monthly ? "month" : "week"}</th></tr></thead>
       <tbody>
         {metric("Activities", "", totals.recorded.activityCount, matched.count, due.count, planned.count)}
         {metric("Duration", " min", totals.recorded.durationSeconds / 60, matched.minutes, due.minutes, planned.minutes)}
         {metric("Distance", " km", totals.recorded.distanceMeters, matched.meters, due.meters, planned.meters)}
-        <tr><th scope="row">Elevation gain</th>
+        <tr><th scope="row"><b>Elevation gain</b></th>
           <td>{totals.recorded.complete ? ascent(recorded) : "Unavailable"}
             {comparable && <small>{ascent(matched)} matched</small>}
           </td>
-          <td>{missingPlan || "Not set"}{!missingPlan && <small>No planned target</small>}</td>
+          <td data-plan={planLabel}>{missingPlan || "Not set"}{!missingPlan && <small>No planned target</small>}</td>
         </tr>
       </tbody>
     </table>
     {comparable && extra.count > 0 && <p><b>Extra activity</b> · {extra.count} {extra.count === 1 ? "run" : "runs"} · {km(extra.meters)} km · {Number(extra.minutes.toFixed(1))} min · {ascent(extra)} ascent</p>}
-    {comparable && <p>Progress compares matched activity with the plan due so far.</p>}
+    {comparable && <p>Progress compares matched activity with {monthly ? "this month’s" : "the"} plan due so far.</p>}
     {planLabel === "Approved source" && <p>Approved source for reference only. Effective schedule unavailable.</p>}
   </details>;
 }
@@ -1728,34 +1734,40 @@ export function CalendarPage({ initialDate, focusSessionId, focusActivityId, foc
     </section></div>;
   }
 
-  function weekTotals(week: { from: string; to: string }) {
-    return calculateCalendarTotals({ from: week.from, to: week.to, sessions, activities, planReadStatus, scheduleReadStatus, activitiesReadStatus });
+  function periodTotals(period: { from: string; to: string }) {
+    return calculateCalendarTotals({ from: period.from, to: period.to, sessions, activities, planReadStatus, scheduleReadStatus, activitiesReadStatus });
   }
 
   const lastMonthDay = new Date(Date.UTC(Number(range.month.slice(0, 4)), Number(range.month.slice(5, 7)), 0)).getUTCDate();
-  const monthTotals = calculateCalendarTotals({ from: `${range.month}-01`, to: `${range.month}-${String(lastMonthDay).padStart(2, "0")}`, sessions, activities, planReadStatus, scheduleReadStatus, activitiesReadStatus });
+  const monthFrom = `${range.month}-01`;
+  const monthTo = `${range.month}-${lastMonthDay}`;
+  const monthTotals = periodTotals({ from: monthFrom, to: monthTo });
+  const context = data?.monthContext;
+  const outsidePlan = context && (context.startsOn > monthTo || context.endsOn < monthFrom);
+  const savedMonth = context?.purposes.find(item => item.month === range.month);
+  const planLabel = scheduleReadStatus === "approved_fallback" ? "Approved source" : "Planned";
+  const missingPlan = planReadStatus === "none" ? "No active plan" :
+    planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Unavailable" : "";
+  const missingMonth = missingPlan || (outsidePlan && !monthTotals.planned.sessionCount ? "No plan this month" : "");
   const formatDistance = (meters: number) => `${Number((meters / 1000).toFixed(1))} km`;
-  const formatMinutes = (seconds: number) => `${Math.floor(seconds / 60)}m`;
+
   const renderWeekTotal = (week: { from: string; to: string }) => {
-    const totals = weekTotals(week);
+    const totals = periodTotals(week);
     const purpose = data?.weekPurposes?.find(item => item.monday === week.from);
-    const progress = weeklyProgress(week.from, week.to, today, sessions, activities);
-    const planLabel = scheduleReadStatus === "approved_fallback" ? "Approved source" : "Planned";
-    const missingPlan = planReadStatus === "none" ? "No active plan" :
-      planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Unavailable" : "";
+    const progress = periodProgress(week.from, week.to, today, sessions, activities);
     const comparable = !missingPlan && scheduleReadStatus === "effective" && totals.recorded.complete && week.from <= today;
     return <aside className="calendar-week-total" aria-label={`Totals for week of ${formatCoachingDate(week.from, planTimezone)}`}>
       <time>Week of {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${week.from}T12:00:00.000Z`))}</time>
-      {purpose && data?.planId && data.planVersion !== undefined && <WeekPurpose
+      {purpose && data?.planId && data.planVersion !== undefined && <PeriodPurpose
         key={JSON.stringify([data.planId, data.planVersion, week.from, purpose.revision])}
-        week={purpose} planId={data.planId} planVersion={data.planVersion} />}
+        entry={purpose} planId={data.planId} planVersion={data.planVersion} />}
       <div className="calendar-week-total-fact calendar-week-total-fact--recorded">
         <span>Recorded</span><strong>{totals.recorded.complete ? formatDistance(totals.recorded.distanceMeters) : "Unavailable"}</strong>
       </div>
       <div className="calendar-week-total-fact calendar-week-total-fact--planned">
         <span>{planLabel}</span><strong>{missingPlan || (totals.planned.missingRecordCount > 0 ? "Incomplete" : formatDistance(totals.planned.distanceMeters))}</strong>
       </div>
-      <WeekProgress progress={progress} totals={totals} planLabel={planLabel} comparable={comparable} missingPlan={missingPlan} />
+      <PeriodProgress progress={progress} totals={totals} planLabel={planLabel} comparable={comparable} missingPlan={missingPlan} />
     </aside>;
   };
 
@@ -1805,7 +1817,26 @@ export function CalendarPage({ initialDate, focusSessionId, focusActivityId, foc
       </section>{calendarMonthSummaryEnabled ? renderWeekTotal(week) : null}</Fragment>)}
     </section>
     </section>{calendarMonthSummaryEnabled ? null : <aside className="calendar-selected-day" aria-label="Selected day">{daySummary(selectedDate)}</aside>}</div>
-    {calendarMonthSummaryEnabled ? <><section className="calendar-month-summary-option-08" aria-label={`${range.monthLabel} whole-month totals`}><header><div><p className="eyebrow">Whole-month totals</p><h2>{range.monthLabel}</h2></div><p>1–{lastMonthDay} {range.monthLabel} · Dates use {planTimezone}</p></header><div className="summary-groups"><section className="summary-group summary-group--planned" aria-label="Planned month totals"><h3>{scheduleReadStatus === "approved_fallback" ? "Planned · approved source reference" : "Planned"}</h3>{scheduleReadStatus === "approved_fallback" ? <p className="calendar-summary-source-note">Approved plan reference only; not verified effective-schedule totals.</p> : null}<dl><div><dt>Distance</dt><dd>{planReadStatus === "unavailable" || scheduleReadStatus === "unavailable" ? "Unavailable" : planReadStatus === "none" ? "No active plan" : monthTotals.planned.missingRecordCount === 0 ? formatDistance(monthTotals.planned.distanceMeters) : "Incomplete"}</dd></div><div><dt>Duration</dt><dd>{planReadStatus === "active" ? formatMinutes(monthTotals.planned.durationSeconds) : planReadStatus === "none" ? "No active plan" : "Unavailable"}</dd></div><div><dt>Sessions</dt><dd>{planReadStatus === "active" ? monthTotals.planned.sessionCount : "—"}</dd></div></dl></section><section className="summary-group summary-group--recorded" aria-label="Recorded month totals"><h3>Recorded</h3><dl><div><dt>Distance</dt><dd>{monthTotals.recorded.complete ? formatDistance(monthTotals.recorded.distanceMeters) : "Unavailable"}</dd></div><div><dt>Duration</dt><dd>{monthTotals.recorded.complete ? formatMinutes(monthTotals.recorded.durationSeconds) : "Unavailable"}</dd></div><div><dt>Activities</dt><dd>{monthTotals.recorded.complete ? monthTotals.recorded.activityCount : "Unavailable"}</dd></div></dl></section></div></section></> : <details className="calendar-totals"><summary>Training totals and timezone</summary><p className="quiet-copy">Dates use {planTimezone}. Planned totals and recorded totals are separate.</p><div className="calendar-week-totals-list">{range.weeks.map((week) => <div key={week.from}>{renderWeekTotal(week)}</div>)}</div></details>}</> : null}
+    {calendarMonthSummaryEnabled ? <section key={range.month} className="calendar-month-summary-option-08 month-overview" aria-label={`${range.monthLabel} whole-month totals`}>
+      <div className="month-heading">
+        <p className="eyebrow">Whole-month totals</p>
+        <h2>{range.monthLabel}</h2>
+        <p>1–{lastMonthDay} {range.monthLabel} · {planTimezone === "Africa/Johannesburg" ? "SAST" : planTimezone}</p>
+        {context && data?.planId && data.planVersion !== undefined && !outsidePlan && !missingPlan &&
+          <PeriodPurpose key={JSON.stringify([data.planId, data.planVersion, range.month, savedMonth?.revision])}
+            entry={{ month: range.month, editable: context.editable, purpose: savedMonth?.purpose ?? null, revision: savedMonth?.revision ?? 0 }}
+            planId={data.planId} planVersion={data.planVersion} />}
+      </div>
+      <div className="month-distance"><span>Recorded</span>
+        <strong>{monthTotals.recorded.complete ? formatDistance(monthTotals.recorded.distanceMeters) : "Unavailable"}</strong>
+      </div>
+      <div className="month-distance"><span>{planLabel}</span>
+        <strong>{missingMonth || (monthTotals.planned.missingRecordCount ? "Incomplete" : formatDistance(monthTotals.planned.distanceMeters))}</strong>
+      </div>
+      <PeriodProgress monthly progress={periodProgress(monthFrom, monthTo, today, sessions, activities)}
+        totals={monthTotals} planLabel={planLabel} missingPlan={missingMonth}
+        comparable={!missingMonth && scheduleReadStatus === "effective" && monthTotals.recorded.complete && monthFrom <= today} />
+    </section> : <details className="calendar-totals"><summary>Training totals and timezone</summary><p className="quiet-copy">Dates use {planTimezone}. Planned totals and recorded totals are separate.</p><div className="calendar-week-totals-list">{range.weeks.map((week) => <div key={week.from}>{renderWeekTotal(week)}</div>)}</div></details>}</> : null}
     </> : null}
     {renderCalendarDetail()}
     {pending ? <div className="coach-dialog-backdrop"><form ref={pendingModal.dialogRef} onKeyDown={pendingModal.onKeyDown} onSubmit={(event) => { event.preventDefault(); void confirmEdit(); }} className="coach-dialog" role="alertdialog" aria-modal="true" aria-labelledby="calendar-edit-title">

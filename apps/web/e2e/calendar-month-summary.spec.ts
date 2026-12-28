@@ -209,3 +209,60 @@ for (const width of [390, 1440]) test(`weekly purpose and due progress at ${widt
   await ribbon.getByText("Use plan focus").click();
   await expect(ribbon).toContainText("Synthetic focus");
 });
+
+for (const width of [390, 1440]) test(`month focus and elapsed plan details at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await installCalendarFixtures(page);
+  const month = "2026-11";
+  const entry = { month, purpose: null as string | null, revision: 0 };
+  const future = { ...workout, id: "future", scheduledDate: "2026-11-28", prescribedDate: "2026-11-28",
+    effectiveDate: "2026-11-28", originalDate: "2026-11-28", original: { ...workout.original, id: "future", scheduledDate: "2026-11-28" } };
+  await page.route("**/api/v1/coaching/calendar**", route => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const body = request.postDataJSON();
+      expect(body).toMatchObject({ planId: plan.id, planVersion: plan.version, month, revision: entry.revision });
+      expect(body).not.toHaveProperty("monday");
+      entry.purpose = body.purpose;
+      entry.revision++;
+      return route.fulfill({ json: { data: entry } });
+    }
+    const params = new URL(request.url()).searchParams;
+    return route.fulfill({ json: { data: {
+      from: params.get("from"), to: params.get("to"), planId: plan.id, planVersion: plan.version,
+      monthContext: { startsOn: plan.startsOn, endsOn: plan.endsOn, editable: true, purposes: [entry] },
+      sessions: [{ ...workout, completion: { id: "link", activityId: activity.id } }, future],
+      activities: [activity, { ...activity, id: "extra", elevationGainM: 0 },
+        { ...activity, id: "previous", localDate: "2026-10-31", occurredAt: "2026-10-31T05:00:00.000Z" }],
+      timezone: plan.timezone, planReadStatus: "active", scheduleReadStatus: "effective",
+    } } });
+  });
+  await page.goto("/dashboard/calendar");
+  const summary = page.getByRole("region", { name: "November 2026 whole-month totals" });
+  const toggle = summary.locator("summary");
+  await expect(summary).toHaveCount(1);
+  await expect(summary.getByText("1–30 November 2026 · SAST")).toBeVisible();
+  await expect(summary.getByText("10 km", { exact: true })).toBeVisible();
+  await expect(summary.getByText("12 km", { exact: true })).toBeVisible();
+  await expect(summary.locator("table")).toBeHidden();
+  const collapsed = await summary.evaluate(el => el.clientHeight);
+  await toggle.press("Enter");
+  await expect(summary.getByRole("progressbar")).toHaveCount(3);
+  await expect(summary.getByRole("progressbar", { name: "Activities matched against due" })).toHaveAttribute("aria-valuetext", "1/1 due · 100%");
+  await expect(summary).toContainText("30 m (partial, 1/2)");
+  await expect(summary).toContainText("No planned target");
+  await expect(summary).toContainText("Extra activity · 1 run");
+  expect(await summary.evaluate(el => el.clientWidth >= el.scrollWidth)).toBe(true);
+  await toggle.press("Space");
+  expect(await summary.evaluate(el => el.clientHeight)).toBe(collapsed);
+  await summary.getByText("Edit purpose").click();
+  await summary.getByLabel("Month purpose").fill("Synthetic month revision");
+  await summary.getByText("Save", { exact: true }).click();
+  await expect(summary).toContainText("Synthetic month revision");
+  await page.reload();
+  await expect(summary).toContainText("Synthetic month revision");
+  await summary.getByText("Edit purpose").click();
+  await expect(summary.getByText("Use plan focus")).toHaveCount(0);
+  await summary.getByText("Clear purpose").click();
+  await expect(summary.locator(".week-purpose")).toContainText("Not set");
+});

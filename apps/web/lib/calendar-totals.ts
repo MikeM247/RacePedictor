@@ -77,7 +77,7 @@ export function calculateCalendarTotals(input: {
   };
 }
 
-export function weeklyProgress(from: string, to: string, today: string, sessions: CalendarSessionView[], activities: CalendarActivityView[]) {
+export function periodProgress(from: string, to: string, today: string, sessions: CalendarSessionView[], activities: CalendarActivityView[]) {
   const planned = unique(sessions.filter(s => s.kind === "run" && s.status !== "skipped" && isWithin(s.effectiveDate, from, to)));
   const due = planned.filter(s => s.effectiveDate <= today);
   const linked = new Set(due.map(s => s.completion?.activityId).filter(Boolean));

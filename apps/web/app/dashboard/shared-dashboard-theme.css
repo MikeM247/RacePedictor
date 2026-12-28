@@ -85,3 +85,55 @@
   .shared-dashboard-theme .week-details thead th { font-size: 10px; }
   .shared-dashboard-theme .week-details small { font-size: 12px; }
 }
+
+.shared-dashboard-theme .month-overview {
+  --week-column: 20%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--week-column));
+  align-items: center;
+}
+.month-heading p { margin: 0; color: #a9bfcb; font-size: 13px; }
+.month-heading h2 { margin: 5px 0; }
+.month-heading .week-purpose { margin-top: 8px; }
+.month-distance { display: grid; gap: 5px; padding-inline: 8px; min-width: 0; }
+.month-distance span { color: #a9bfcb; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.month-distance strong { color: #c2ee72; font-size: 20px; overflow-wrap: anywhere; }
+.month-distance + .month-distance strong { color: #c9b8ff; }
+.month-overview .week-details { min-width: 0; font-size: 14px; line-height: 1.4; }
+.month-overview .week-details small, .month-overview .week-details p {
+  display: block;
+  color: #b9ced8;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 3px 0 0;
+}
+@media (min-width: 768px) {
+  .month-overview .week-details { margin-top: -28px; }
+  .month-overview .week-details summary { position: relative; }
+  .month-overview .month-heading { position: relative; z-index: 1; }
+}
+@media (max-width: 767px) {
+  .shared-dashboard-theme .month-overview { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 16px; }
+  .month-heading { grid-column: 1 / -1; margin-bottom: 16px; }
+  .month-heading .week-purpose b { display: block; margin-bottom: 4px; }
+  .month-distance { padding: 0; }
+  .month-distance strong { font-size: 18px; }
+  .shared-dashboard-theme .month-overview .week-details summary { margin: 0; }
+  .month-overview .week-details thead { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }
+  .month-overview .week-details tbody, .month-overview .week-details table { display: block; }
+  .month-overview .week-details tr {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding: 14px 0;
+    border-top: 1px solid #3d5665;
+    gap: 4px 10px;
+  }
+  .shared-dashboard-theme .month-overview .week-details th,
+  .shared-dashboard-theme .month-overview .week-details td { padding: 0; border: none; }
+  .month-overview .week-details th { display: contents; }
+  .month-overview .week-details th b { grid-column: 1 / -1; }
+  .month-overview .week-details th progress, .month-overview .week-details th small { grid-column: 1 / -1; order: 1; width: 100%; margin-top: 3px; }
+  .month-overview .week-details td::before { display: block; color: #a9bfcb; font-size: 12px; font-weight: 400; margin: 4px 0; content: "Recorded"; }
+  .month-overview .week-details td[data-plan]::before { content: attr(data-plan) " · Full month"; }
+  .month-overview .week-details p { padding-inline: 0; }
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateCalendarTotals, weeklyProgress } from "../lib/calendar-totals.ts";
+import { calculateCalendarTotals, periodProgress } from "../lib/calendar-totals.ts";
 import type { CalendarActivityView, CalendarSessionView } from "../lib/coaching-ui-state.ts";
 
 function session(id: string, effectiveDate: string, overrides: Partial<CalendarSessionView> = {}): CalendarSessionView {
@@ -55,7 +55,7 @@ test("three of five on a rest day, duplicate identifiers, extra work and partial
   const days = Array.from({ length: 7 }, (_, index) => "2026-11-0" + (index + 2));
   const sessions = [0, 1, 2, 4, 6].map(i => session(String(i), days[i], { completion: { id: "match" + i, activityId: String(i) } }));
   const runs = [0, 1, 2, 4].map(i => activity(String(i), days[i], { elevationGainMeters: i * 10 }));
-  const result = weeklyProgress(days[0], days[6], days[3],
+  const result = periodProgress(days[0], days[6], days[3],
     [...sessions, sessions[0], session("rest", days[3], { kind: "rest" }), session("skip", days[3], { status: "skipped" })],
     [...runs, runs[1], activity("extra", days[3])]);
   assert.equal(result.planned.count, 5);
@@ -67,9 +67,32 @@ test("three of five on a rest day, duplicate identifiers, extra work and partial
 
 test("a missed run stays unmatched, unknown distance and elevation stay unavailable", () => {
   const date = "2026-11-02";
-  const result = weeklyProgress(date, "2026-11-08", date, [session("run", date, { distanceMeters: undefined })], [activity("extra", date)]);
+  const result = periodProgress(date, "2026-11-08", date, [session("run", date, { distanceMeters: undefined })], [activity("extra", date)]);
   assert.equal(result.due.meters, null);
   assert.equal(result.due.count, 1);
   assert.equal(result.matched.count, 0);
   assert.equal(result.extra.coverage, 0);
+});
+
+test("leap month ignores adjacent week days and counts due matches independently of future runs", () => {
+  const dates = ["2028-01-31", "2028-02-01", "2028-02-29", "2028-03-01"];
+  const runs = dates.map(date => session(date, date, { completion: { id: "link-" + date, activityId: date } }));
+  const actuals = dates.map(date => activity(date, date, { elevationGainMeters: 15 }));
+  const read = (today: string) => periodProgress("2028-02-01", "2028-02-29", today,
+    [...runs, runs[1]], [...actuals, actuals[1], activity("extra", dates[1])]);
+  const future = read(dates[0]);
+  assert.equal(future.due.count, 0);
+  assert.equal(future.matched.count, 0);
+  const current = read("2028-02-15");
+  assert.deepEqual(current.planned, { count: 2, meters: 12000, minutes: 80 });
+  assert.equal(current.due.count, 1);
+  assert.equal(current.matched.count, 1);
+  assert.equal(current.extra.count, 1);
+  assert.equal(current.recorded.coverage, 1);
+  assert.equal(current.recorded.count, 2);
+  const past = read(dates[3]);
+  assert.equal(past.due.count, 2);
+  assert.equal(past.matched.count, 2);
+  assert.equal(past.recorded.ascent, 30);
+  assert.equal(past.extra.coverage, 0);
 });

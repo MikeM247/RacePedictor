@@ -686,3 +686,18 @@
 
 .calendar-detail-actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
 .calendar-detail-actions .calendar-coach-action { margin:0; }
+
+.week-purpose { flex: 1 1 220px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.week-purpose button { color: inherit; background: transparent; border: none; text-decoration: underline; cursor: pointer; padding: 8px; }
+.week-purpose input { max-width: 100%; font-size: 16px; padding: 6px; }
+.calendar-week-total .week-details { flex: 0 0 100%; min-width: 0; font-size: 14px; line-height: 1.4; }
+.week-details summary { cursor: pointer; width: fit-content; padding: 5px 0; color: #65dce6; }
+.week-details table { table-layout: fixed; width: 100%; border-collapse: collapse; text-align: left; }
+.week-details th, .week-details td { padding: 10px 8px; border-block-start: 1px solid #3d5665; overflow-wrap: anywhere; vertical-align: top; text-align: left; }
+.week-details thead th { text-transform: uppercase; font-size: 11px; letter-spacing: .05em; color: #a9bfcb; }
+.week-details td { font-weight: 700; color: #c2ee72; }
+.week-details td:last-child { color: #c9b8ff; }
+.calendar-week-total .week-details small, .week-details p { display: block; font-size: 13px; color: #b9ced8; font-weight: 400; white-space: normal; margin: 3px 0 0; }
+.week-details progress { display: block; width: min(100%, 190px); height: 10px; margin-top: 4px; accent-color: #c2ee72; }
+.week-details p { padding: 5px 8px; }
+.week-details p b { color: #f3f8fb; }

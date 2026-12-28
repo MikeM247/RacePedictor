@@ -1,8 +1,9 @@
+import { readWeekPurposes, saveWeekPurpose } from "../lib/server/week-purposes.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { trainingPlanSchema } from "../../../packages/core/src/contracts/coaching.ts";
+import { weekEditSchema, trainingPlanSchema } from "../../../packages/core/src/contracts/coaching.ts";
 import { buildCoachingReviewContext } from "../../../packages/core/src/services/coaching-review-context.ts";
-import { buildActorContext } from "../../../packages/core/src/contracts/auth.ts";
+import { athleteScopeFor, buildActorContext } from "../../../packages/core/src/contracts/auth.ts";
 import { ApiHttpError } from "../lib/server/api-response.ts";
 import { activityFeedbackResponseSchema } from "../../../packages/core/src/contracts/activity-review.ts";
 import { readActivityFeedbackResponse } from "../lib/activities-api-client.ts";
@@ -610,3 +611,39 @@ function fakeComposition(scopes: string[]): CloudReadComposition {
     },
   } as unknown as CloudReadComposition;
 }
+
+test("week purposes are owner-only append-only overrides scoped to the active plan version", async () => {
+  if (!ownerSecurity.actor || !security.actor) throw new Error("Missing test actor");
+  const scope = athleteScopeFor(ownerSecurity.actor);
+  const rows: Record<string, unknown>[] = [];
+  let owner = true;
+  const tx = {
+    athleteAccess: { findFirst: () => owner ? { id: "owner" } : null },
+    trainingPlanProjection: { findMany: () => [{
+      athleteId: plan.athleteId, planId: plan.id, planVersion: plan.version, planStatus: plan.status,
+      active: true, contentHash: plan.approval.contentHash, plan,
+    }] },
+    weekPurpose: {
+      findFirst: () => rows.at(-1),
+      findMany: () => [...rows].reverse(),
+      create: ({ data }: { data: Record<string, unknown> }) => { rows.push(data); return data; },
+    },
+  };
+  const db = { ...tx, $transaction: (run: (client: typeof tx) => unknown) => run(tx) } as unknown as NonNullable<Parameters<typeof saveWeekPurpose>[2]>;
+  const edit = weekEditSchema.parse({ planId: plan.id, planVersion: 1, monday: "2026-08-10", purpose: "  Edited focus  ", revision: 0 });
+  assert.equal(weekEditSchema.safeParse({ ...edit, purpose: "two\nlines" }).success, false);
+  await assert.rejects(saveWeekPurpose(athleteScopeFor(security.actor), edit, db), { status: 403 });
+  owner = false;
+  await assert.rejects(saveWeekPurpose(scope, edit, db), { status: 403 });
+  owner = true;
+  for (const change of [{ planId: "other" }, { planVersion: 2 }, { monday: "2026-08-17" }])
+    await assert.rejects(saveWeekPurpose(scope, { ...edit, ...change }, db), { status: 409 });
+  await saveWeekPurpose(scope, edit, db);
+  await assert.rejects(saveWeekPurpose(scope, edit, db), { status: 409 });
+  assert.equal((await readWeekPurposes(scope, plan, db))[0].purpose, "Edited focus");
+  await saveWeekPurpose(scope, { ...edit, revision: 1, purpose: null }, db);
+  assert.deepEqual((await readWeekPurposes(scope, plan, db))[0], {
+    monday: edit.monday, focus: "Synthetic week", purpose: null, revision: 2, editable: true,
+  });
+  assert.equal(rows.length, 2);
+});

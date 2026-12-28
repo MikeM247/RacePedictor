@@ -1,4 +1,7 @@
-import { calendarQueryRequestSchema, calendarRouteDataSchema } from "../../../../../../../packages/core/src/contracts/coaching.ts";
+import { athleteScopeFor } from "../../../../../../../packages/core/src/contracts/auth.ts";
+import { ApiHttpError, success } from "../../../../../lib/server/api-response.ts";
+import { saveWeekPurpose } from "../../../../../lib/server/week-purposes.ts";
+import { weekEditSchema, calendarQueryRequestSchema, calendarRouteDataSchema } from "../../../../../../../packages/core/src/contracts/coaching.ts";
 import { withSensitiveRoute } from "../../_security.ts";
 import { withCoachingService } from "../_shared.ts";
 import { handleCloudCalendar } from "../../../../../lib/server/cloud-read-handlers.ts";
@@ -23,7 +26,7 @@ async function getCalendar(request: Request) {
         localDate: localDateForCalendar(activity.occurredAt, timezone),
       }))
       .filter((activity) => activity.localDate >= from && activity.localDate <= to);
-    return calendarRouteDataSchema.parse({ from, to, ...(activePlan?.id ? { planId: activePlan.id } : {}), sessions, historicalSessions: [], activities, activitiesReadStatus: "available", timezone, planReadStatus: activePlan ? "active" : "none", scheduleReadStatus: "effective" });
+    return calendarRouteDataSchema.parse({ from, to, ...(activePlan?.id ? { planId: activePlan.id, planVersion: activePlan.version, weekPurposes: activePlan.weeklyStructure.map(({weekStartsOn: monday, focus}) => ({ monday, focus, purpose: null, revision: 0, editable: false })) } : {}), sessions, historicalSessions: [], activities, activitiesReadStatus: "available", timezone, planReadStatus: activePlan ? "active" : "none", scheduleReadStatus: "effective" });
   });
 }
 
@@ -50,3 +53,10 @@ export const GET = withSensitiveRoute(
     : getCalendar(request),
   { cloudHandling: "actor-scoped" },
 );
+
+export const POST = withSensitiveRoute(async (security, request) => {
+  if (security.mode !== "authenticated") throw new ApiHttpError(403, "FORBIDDEN", "Owner access required.");
+  const parsed = weekEditSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) throw new ApiHttpError(400, "VALIDATION_ERROR", "Invalid week purpose.");
+  return success(await saveWeekPurpose(athleteScopeFor(security.actor), parsed.data));
+}, { cloudHandling: "actor-scoped" });

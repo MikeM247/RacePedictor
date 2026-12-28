@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateCalendarTotals } from "../lib/calendar-totals.ts";
+import { calculateCalendarTotals, weeklyProgress } from "../lib/calendar-totals.ts";
 import type { CalendarActivityView, CalendarSessionView } from "../lib/coaching-ui-state.ts";
 
 function session(id: string, effectiveDate: string, overrides: Partial<CalendarSessionView> = {}): CalendarSessionView {
@@ -49,4 +49,27 @@ test("failed reads, no plan and approved-source fallback remain distinguishable"
   assert.equal(noPlan.planned.complete, false);
   const fallback = calculateCalendarTotals({ from: "2026-11-01", to: "2026-11-07", sessions: [session("fallback", "2026-11-01")], activities: [], ...available, scheduleReadStatus: "approved_fallback" });
   assert.equal(fallback.planned.complete, false);
+});
+
+test("three of five on a rest day, duplicate identifiers, extra work and partial coverage", () => {
+  const days = Array.from({ length: 7 }, (_, index) => "2026-11-0" + (index + 2));
+  const sessions = [0, 1, 2, 4, 6].map(i => session(String(i), days[i], { completion: { id: "match" + i, activityId: String(i) } }));
+  const runs = [0, 1, 2, 4].map(i => activity(String(i), days[i], { elevationGainMeters: i * 10 }));
+  const result = weeklyProgress(days[0], days[6], days[3],
+    [...sessions, sessions[0], session("rest", days[3], { kind: "rest" }), session("skip", days[3], { status: "skipped" })],
+    [...runs, runs[1], activity("extra", days[3])]);
+  assert.equal(result.planned.count, 5);
+  assert.deepEqual(result.due, { count: 3, minutes: 120, meters: 18000 });
+  assert.deepEqual(result.matched, { count: 3, minutes: 90, meters: 15000, ascent: 30, coverage: 2 });
+  assert.equal(result.extra.count, 1);
+  assert.equal(result.recorded.count, 4);
+});
+
+test("a missed run stays unmatched, unknown distance and elevation stay unavailable", () => {
+  const date = "2026-11-02";
+  const result = weeklyProgress(date, "2026-11-08", date, [session("run", date, { distanceMeters: undefined })], [activity("extra", date)]);
+  assert.equal(result.due.meters, null);
+  assert.equal(result.due.count, 1);
+  assert.equal(result.matched.count, 0);
+  assert.equal(result.extra.coverage, 0);
 });

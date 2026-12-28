@@ -2,6 +2,8 @@ import type { CalendarActivityView, CalendarMonthRange, CalendarSessionView } fr
 import { HomeResource } from "./home-cache.ts";
 
 export type CalendarSnapshot = {
+  planVersion?: number;
+  weekPurposes?: { monday: string; focus: string; purpose: string | null; revision: number; editable: boolean }[];
   planId?: string;
   timezone: string;
   sessions: CalendarSessionView[];

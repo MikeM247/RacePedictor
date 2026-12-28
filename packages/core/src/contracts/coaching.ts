@@ -830,7 +830,16 @@ export const historicalCalendarSessionSchema = z.object({
 export const calendarActivitySchema = activitySummarySchema.extend({
   localDate: dateSchema,
 }).strict();
+const weekPurposeSchema = z.object({
+  monday: dateSchema,
+  revision: z.number().int().nonnegative(),
+  purpose: z.string().trim().min(1).max(120).regex(/^[^\r\n\u2028\u2029]+$/).nullable(),
+}).strict();
+export const weekEditSchema = weekPurposeSchema.extend({ planId: idSchema, planVersion: revisionSchema });
+export type WeekEdit = z.infer<typeof weekEditSchema>;
 export const calendarRouteDataSchema = z.object({
+  planVersion: revisionSchema.optional(),
+  weekPurposes: z.array(weekPurposeSchema.extend({ focus: z.string(), editable: z.boolean() })).optional(),
   planId: idSchema.optional(),
   from: dateSchema,
   to: dateSchema,

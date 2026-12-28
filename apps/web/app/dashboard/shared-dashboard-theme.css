@@ -62,3 +62,26 @@
     padding-inline: calc(max(0px, (100% - var(--dashboard-frame-width)) / 2) + var(--dashboard-gutter) + var(--calendar-inset, 0px));
   }
 }
+
+.shared-dashboard-theme .calendar-week-total {
+  --week-column: 20%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(2, var(--week-column));
+  gap: 0;
+}
+.shared-dashboard-theme .calendar-week-total > time { padding-right: 12px; }
+.shared-dashboard-theme .calendar-week-total .calendar-week-total-fact { grid-template-columns: 1fr; padding-inline: 8px; }
+.shared-dashboard-theme .calendar-week-total-fact--recorded { grid-column: 3; }
+.shared-dashboard-theme .week-details { grid-column: 1 / -1; }
+.shared-dashboard-theme .week-details summary { margin-left: calc(100% - 2 * var(--week-column) + 8px); }
+.shared-dashboard-theme .week-details th:not(:first-child) { width: var(--week-column); }
+@media (max-width: 767px) {
+  .shared-dashboard-theme .calendar-week-total { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; }
+  .shared-dashboard-theme .calendar-week-total > time, .shared-dashboard-theme .week-purpose { grid-column: 1 / -1; }
+  .shared-dashboard-theme .calendar-week-total-fact--recorded { grid-column: 1; }
+  .shared-dashboard-theme .week-details summary { margin-left: 4px; padding-block: 10px; }
+  .shared-dashboard-theme .week-details th:not(:first-child) { width: 32%; }
+  .shared-dashboard-theme .week-details th, .shared-dashboard-theme .week-details td { padding: 8px 4px; }
+  .shared-dashboard-theme .week-details thead th { font-size: 10px; }
+  .shared-dashboard-theme .week-details small { font-size: 12px; }
+}

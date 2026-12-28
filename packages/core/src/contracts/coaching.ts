@@ -837,7 +837,17 @@ const weekPurposeSchema = z.object({
 }).strict();
 export const weekEditSchema = weekPurposeSchema.extend({ planId: idSchema, planVersion: revisionSchema });
 export type WeekEdit = z.infer<typeof weekEditSchema>;
+const monthPurposeSchema = weekPurposeSchema.omit({ monday: true }).extend({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+});
+export const monthEditSchema = monthPurposeSchema.extend({ planId: idSchema, planVersion: revisionSchema });
+export type MonthEdit = z.infer<typeof monthEditSchema>;
+export const calendarPurposeEditSchema = z.union([weekEditSchema, monthEditSchema]);
 export const calendarRouteDataSchema = z.object({
+  monthContext: z.object({
+    startsOn: dateSchema, endsOn: dateSchema, editable: z.boolean(),
+    purposes: z.array(monthPurposeSchema),
+  }).strict().optional(),
   planVersion: revisionSchema.optional(),
   weekPurposes: z.array(weekPurposeSchema.extend({ focus: z.string(), editable: z.boolean() })).optional(),
   planId: idSchema.optional(),

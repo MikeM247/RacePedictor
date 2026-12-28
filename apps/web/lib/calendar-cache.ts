@@ -3,6 +3,10 @@ import { HomeResource } from "./home-cache.ts";
 
 export type CalendarSnapshot = {
   planVersion?: number;
+  monthContext?: {
+    startsOn: string; endsOn: string; editable: boolean;
+    purposes: { month: string; purpose: string | null; revision: number }[];
+  };
   weekPurposes?: { monday: string; focus: string; purpose: string | null; revision: number; editable: boolean }[];
   planId?: string;
   timezone: string;

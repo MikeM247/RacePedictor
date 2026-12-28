@@ -1,5 +1,13 @@
 # API_CONTRACT
 
+## Calendar month focus and progress
+
+Calendar GET can return `monthContext` with the active plan's inclusive `startsOn` and `endsOn`, an `editable` flag, and the latest `{month, purpose, revision}` entries. A missing entry starts at revision 0. The plan schema has no explicit monthly focus. Clearing an override leaves the month unset and retains its latest revision.
+
+Calendar POST also accepts `{planId, planVersion, month, revision, purpose}` with a YYYY-MM month instead of a Monday. Only a signed-in owner can append a revision for a month intersecting the active plan. Null clears it. A stale revision, changed plan or out-of-range month returns 409. Apply the additive migration `20261229090000_month_purposes` before enabling this write path. Weekly focus and approved plan data stay separate.
+
+Month totals use the first through last local calendar dates, excluding adjacent days shown in the grid. Due comparisons use the same confirmed matches as the weekly footer through the earlier of today and month end. A future month has no elapsed comparison.
+
 ## Calendar weekly purpose and progress
 
 Calendar GET may include `planVersion` and `weekPurposes` for the active plan. Each Monday has the approved `weeklyStructure.focus`, a nullable owner override, revision and edit permission. Plan authors can supply a short purpose through the existing focus field. Local plans display their approved focus read-only. Older responses and unavailable supplementary reads leave the calendar usable.

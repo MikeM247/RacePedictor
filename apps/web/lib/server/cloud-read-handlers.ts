@@ -451,7 +451,7 @@ export async function handleCloudCalendar(
   const { timezone } = planContext;
   const activityRead = await listCloudCalendarActivitiesSafely(composition, scope, parsed.data, timezone);
   try {
-    return success(calendarRouteDataSchema.parse({ ...parsed.data, ...(planContext.planId ? { planId: planContext.planId, planVersion: planContext.planVersion, weekPurposes: planContext.weekPurposes } : {}), sessions: schedule.sessions, historicalSessions: [], activities: activityRead.activities, activitiesReadStatus: activityRead.status, timezone, planReadStatus: planContext.planReadStatus, scheduleReadStatus: schedule.scheduleReadStatus }));
+    return success(calendarRouteDataSchema.parse({ ...parsed.data, ...(planContext.planId ? { planId: planContext.planId, planVersion: planContext.planVersion, monthContext: planContext.monthContext, weekPurposes: planContext.weekPurposes } : {}), sessions: schedule.sessions, historicalSessions: [], activities: activityRead.activities, activitiesReadStatus: activityRead.status, timezone, planReadStatus: planContext.planReadStatus, scheduleReadStatus: schedule.scheduleReadStatus }));
   } catch (error) {
     reportCalendarSupplementFailure("calendar response projection", error);
     return success(calendarRouteDataSchema.parse({
@@ -515,14 +515,20 @@ async function listCloudCalendarPlanContext(
   try {
     const plans = await safelyReadCoaching(() => composition.coaching.listHistory(scope));
     const activePlan = plans.find((plan) => plan.status === "active");
+    const [weekPurposes, monthContext] = await Promise.all([
+      activePlan && composition.readWeekPurposes?.(scope, activePlan).catch(error => {
+        reportCalendarSupplementFailure("week purposes", error);
+        return undefined;
+      }),
+      activePlan && composition.readMonthContext?.(scope, activePlan).catch(error => {
+        reportCalendarSupplementFailure("month purposes", error);
+        return undefined;
+      }),
+    ]);
     return {
       planVersion: activePlan?.version,
-      weekPurposes: activePlan && composition.readWeekPurposes
-        ? await composition.readWeekPurposes(scope, activePlan).catch(error => {
-            reportCalendarSupplementFailure("week purposes", error);
-            return undefined;
-          })
-        : undefined,
+      weekPurposes,
+      monthContext,
       planId: activePlan?.id,
       timezone: activePlan?.timezone ?? "Africa/Johannesburg",
       planReadStatus: activePlan ? "active" as const : "none" as const,

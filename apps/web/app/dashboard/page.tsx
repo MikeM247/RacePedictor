@@ -1,7 +1,13 @@
+import { StartupSplash } from "../../components/startup-splash";
 import { DashboardShell } from "../../components/dashboard/dashboard-shell";
 
 export const dynamic = "force-dynamic";
 
 export default function DashboardPage() {
-  return <DashboardShell initialNow={new Date().toISOString()} />;
+  return (
+    <>
+      <StartupSplash untilHydrated />
+      <DashboardShell initialNow={new Date().toISOString()} />
+    </>
+  );
 }

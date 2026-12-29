@@ -192,7 +192,8 @@ for (const width of [390, 1440]) test(`weekly purpose and due progress at ${widt
   await expect(details).toBeVisible();
   await expect(details.getByRole("progressbar")).toHaveCount(3);
   await expect(details.getByRole("progressbar", { name: "Duration matched against due" })).toHaveAttribute("aria-valuetext", "30/40 min · 75%");
-  await expect(details.getByRole("row", { name: /Elevation gain/ }).getByRole("cell").first()).toContainText("30 m matched");
+  await expect(details.locator("th[scope=row]").last()).toHaveText("Elevation");
+  await expect(details.getByRole("row", { name: /^Elevation/ }).getByRole("cell").first()).toContainText("30 m matched");
   await expect(details.getByText("No planned target")).toBeVisible();
   expect(await ribbon.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await disclosure.press("Space");
@@ -249,6 +250,7 @@ for (const width of [390, 1440]) test(`month focus and elapsed plan details at $
   await toggle.press("Enter");
   await expect(summary.getByRole("progressbar")).toHaveCount(3);
   await expect(summary.getByRole("progressbar", { name: "Activities matched against due" })).toHaveAttribute("aria-valuetext", "1/1 due · 100%");
+  await expect(summary.locator("th[scope=row]").last()).toHaveText("Elevation");
   await expect(summary).toContainText("30 m (partial, 1/2)");
   await expect(summary).toContainText("No planned target");
   await expect(summary).toContainText("Extra activity · 1 run");

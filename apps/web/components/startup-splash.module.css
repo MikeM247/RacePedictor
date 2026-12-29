@@ -2,17 +2,56 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
-  background: #071725;
+  background: #151c29;
+  color: #f7f9ff;
 }
 
 .image {
-  object-fit: cover;
-  object-position: 67% 30%;
+  width: min(212px, 56vw, 44vh);
+  height: auto;
+  mix-blend-mode: lighten;
 }
 
-@media (min-width: 1100px) {
-  .image {
-    object-position: 50% 30%;
+.splash strong {
+  margin-top: max(-16px, -3vh);
+  font: 800 min(27px, 8vw, 6vh)/1.2 Arial, sans-serif;
+}
+
+.splash span {
+  color: #49d5f1;
+}
+
+.track {
+  position: absolute;
+  bottom: max(9.5%, env(safe-area-inset-bottom));
+  width: 64px;
+  height: 4px;
+  border-radius: 4px;
+  background: #2b4152;
+}
+
+.track::before {
+  content: "";
+  display: block;
+  width: 50%;
+  height: 100%;
+  border-radius: inherit;
+  background: #49d5f1;
+  transform: translateX(50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track::before {
+    animation: travel 1.2s ease-in-out infinite alternate;
   }
+}
+
+@keyframes travel {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
 }

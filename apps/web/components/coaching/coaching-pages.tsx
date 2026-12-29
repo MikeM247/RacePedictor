@@ -1060,7 +1060,7 @@ function PeriodProgress({ monthly = false, progress, totals, planLabel, comparab
         {metric("Activities", "", totals.recorded.activityCount, matched.count, due.count, planned.count)}
         {metric("Duration", " min", totals.recorded.durationSeconds / 60, matched.minutes, due.minutes, planned.minutes)}
         {metric("Distance", " km", totals.recorded.distanceMeters, matched.meters, due.meters, planned.meters)}
-        <tr><th scope="row"><b>Elevation gain</b></th>
+        <tr><th scope="row"><b>Elevation</b></th>
           <td>{totals.recorded.complete ? ascent(recorded) : "Unavailable"}
             {comparable && <small>{ascent(matched)} matched</small>}
           </td>

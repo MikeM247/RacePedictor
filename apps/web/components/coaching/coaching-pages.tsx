@@ -1040,7 +1040,14 @@ function PeriodProgress({ monthly = false, progress, totals, planLabel, comparab
     return <tr>
       <th scope="row"><b>{label}</b>
         {comparison && goal !== null && <>
-          <progress aria-label={`${label} matched against due`} aria-valuetext={comparison} max={goal} value={Math.min(goal, value)} />
+          <progress
+            aria-label={`${label} matched against due`}
+            aria-valuetext={comparison}
+            max={goal}
+            value={Math.min(goal, value)}
+            className={value > goal ? "over-target" : undefined}
+            style={value > goal ? { "--target-share": `${100 * goal / value}%` } as React.CSSProperties : undefined}
+          />
           <small>{comparison}</small>
         </>}
       </th>

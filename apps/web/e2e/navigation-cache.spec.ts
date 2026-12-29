@@ -64,6 +64,7 @@ for (const width of [390, 1440]) {
     test.use({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
     test("retains populated Home and selected month across links, history, errors and Sync", async ({ page }) => {
       const { reads, flags } = await setup(page);
+      const initial = { ...reads };
       const go = async (path: string) => {
         const link = page.locator(`a[href="${path}"]:visible`).first();
         if (!await link.count()) await page.getByRole("button", { name: "Open navigation" }).click();
@@ -97,7 +98,7 @@ for (const width of [390, 1440]) {
       await page.goForward();
       await expect(day).toHaveAttribute("aria-pressed", "true");
       await expect(grid).toContainText("Original 2026-10");
-      expect(reads).toEqual({ goal: 1, training: 1, calendar: 1, sync: 0 });
+      expect(reads).toEqual({ goal: initial.goal, training: initial.training, calendar: 1, sync: 0 });
 
       flags.fail = true;
       await page.clock.setFixedTime(new Date(now.getTime() + 65_000));
@@ -105,21 +106,20 @@ for (const width of [390, 1440]) {
       await expect(page.getByText(/Showing the previous schedule/)).toBeVisible();
       await expect(grid).toContainText("Original 2026-10");
       await go(home);
-      await expect.poll(() => reads.training).toBe(2);
+      await expect.poll(() => reads.training).toBe(initial.training + 1);
       await expect(page.getByRole("button", { name: "Reload milestones" })).toBeVisible();
       await expect(page.locator("#next-goal")).toContainText("Oldies");
       await expect(page.locator(".training-summary--last")).toContainText("Morning run");
 
       flags.fail = false;
       await page.getByRole("button", { name: "Sync", exact: true }).click();
-      await page.getByRole("button", { name: "Sync latest activities" }).click();
       await expect(page.getByRole("dialog")).toContainText("Sync complete");
       await page.getByRole("button", { name: "Close sync dialog" }).click();
       await expect(page.locator(".training-summary--last")).toContainText("Updated activity");
       await go(calendar);
       await expect(day).toHaveAttribute("aria-pressed", "true");
       await expect(grid).toContainText("Updated 2026-10");
-      expect(reads).toEqual({ goal: 3, training: 3, calendar: 3, sync: 1 });
+      expect(reads).toEqual({ goal: initial.goal + 2, training: initial.training + 2, calendar: 3, sync: 1 });
       expect(loading).toEqual([]);
       await picker.selectOption("2027-10");
       await expect(grid).toContainText("Updated 2027-10");

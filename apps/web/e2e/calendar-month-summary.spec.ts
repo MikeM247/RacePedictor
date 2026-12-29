@@ -268,3 +268,50 @@ for (const width of [390, 1440]) test(`month focus and elapsed plan details at $
   await summary.getByText("Clear purpose").click();
   await expect(summary.locator(".week-purpose")).toContainText("Not set");
 });
+
+for (const width of [390, 1440]) test(`weekly and monthly over-target bars at ${width}px`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await installCalendarFixtures(page);
+  let distanceM = 6060;
+  let elapsedTimeS = 2352;
+  await page.route("**/api/v1/coaching/calendar**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: {
+      from: params.get("from"), to: params.get("to"), planId: plan.id, planVersion: plan.version,
+      timezone: plan.timezone, planReadStatus: "active", scheduleReadStatus: "effective",
+      sessions: [{ ...workout, completion: { id: "link", activityId: activity.id } }],
+      activities: [{ ...activity, distanceM, elapsedTimeS }],
+    } } });
+  });
+
+  for (const [meters, seconds, distance, duration] of [
+    [6060, 2352, "6.06/6 km · 101%", "39.2/40 min · 98%"],
+    [7500, 12000, "7.5/6 km · 125%", "200/40 min · 500%"],
+    [0, 2400, "0/6 km · 0%", "40/40 min · 100%"],
+  ] as const) {
+    distanceM = meters;
+    elapsedTimeS = seconds;
+    await page.goto("/dashboard/calendar");
+    for (const period of [".calendar-week-total", ".month-overview"]) {
+      const region = page.locator(period).first();
+      await region.locator("summary").press("Enter");
+      for (const [metric, text, ratio] of [
+        ["Activities", "1/1 due · 100%", 1],
+        ["Duration", duration, seconds / 2400],
+        ["Distance", distance, meters / 6000],
+      ] as const) {
+        const bar = region.getByRole("progressbar", { name: `${metric} matched against due` });
+        await expect(bar).toHaveAttribute("aria-valuetext", text);
+        if (ratio > 1) {
+          await expect(bar).toHaveCSS("background-image", /linear-gradient/);
+          const share = await bar.evaluate(el => getComputedStyle(el).getPropertyValue("--target-share"));
+          expect(parseFloat(share)).toBeCloseTo(100 / ratio);
+        } else {
+          await expect(bar).not.toHaveClass(/over-target/);
+        }
+      }
+      expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await region.getByRole("table").screenshot({ path: testInfo.outputPath(`${period.slice(1)}-${width}-${meters}.png`) });
+    }
+  }
+});

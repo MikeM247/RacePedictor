@@ -699,5 +699,15 @@
 .week-details td:last-child { color: #c9b8ff; }
 .calendar-week-total .week-details small, .week-details p { display: block; font-size: 13px; color: #b9ced8; font-weight: 400; white-space: normal; margin: 3px 0 0; }
 .week-details progress { display: block; width: min(100%, 190px); height: 10px; margin-top: 4px; accent-color: #c2ee72; }
+/* Keep a small overage visible even on narrow tracks. */
+.week-details progress.over-target {
+  appearance: none;
+  border: 0;
+  clip-path: inset(2px 0 round 3px);
+  background: linear-gradient(to right, #c2ee72 min(var(--target-share), 100% - 3px), #ff5454 0);
+}
+.week-details progress.over-target::-webkit-progress-bar,
+.week-details progress.over-target::-webkit-progress-value { background: transparent; }
+.week-details progress.over-target::-moz-progress-bar { background: transparent; }
 .week-details p { padding: 5px 8px; }
 .week-details p b { color: #f3f8fb; }

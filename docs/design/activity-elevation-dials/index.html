@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Activity detail · Elevation design review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07111d;color:#f5f8fc;font:15px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header{width:min(1120px,96%);margin:auto}
+header,.row,.key,.metrics,.dials{display:flex;align-items:center}
+header,.row{justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding:18px 0;color:#aac1d3}
+select{font:inherit;color:white;background:#102738;border:1px solid #51748c;padding:10px;border-radius:6px}
+main{background:#0d1e2c;border:1px solid #284352;border-top:3px solid #68ddff;border-radius:10px;margin-bottom:16px}
+section{padding:22px 26px}
+section+section{border-top:1px solid #304957}
+h1,h2,p,figure{margin:0}
+h1{font-size:26px;letter-spacing:-.5px}
+h2{font-size:21px;letter-spacing:-.35px}
+small,.eyebrow{font-size:12px;font-weight:bold;letter-spacing:1.35px;text-transform:uppercase;color:#86e0fc}
+.muted,time,.key,figcaption,footer{color:#b8ccdb;font-size:14px}
+.metrics,.dials{display:grid;grid-template-columns:repeat(4,1fr);align-items:stretch;margin-top:14px}
+.metrics{background:#2a4152;gap:1px;border:1px solid #2a4152;border-radius:6px;overflow:hidden}
+.metrics div{background:#091926;padding:10px 16px;font-size:14px;color:#b8ccdb}
+.metrics b{display:block;color:white;font-size:18px}
+.metrics div:first-child b{color:#71e2ff}
+.key{flex-wrap:wrap;gap:8px 18px}
+.key span{display:flex;align-items:center;gap:7px}
+i{display:inline-block;width:10px;height:10px;border-radius:100%;background:#71e2ff}
+i.current{position:relative;width:7px;height:7px;background:#c2acff;margin:7px 5px 0 0}
+i.current::after{content:"";position:absolute;bottom:3px;left:1px;width:5px;height:14px;background:inherit;clip-path:polygon(50% 0,100% 100%,0 100%);transform-origin:bottom;transform:rotate(34deg)}
+i.ref{width:0;height:17px;border-left:3px dotted #ffd17a;background:none;border-radius:0}
+.dials{gap:12px;margin:20px 0 16px}
+figure{background:#091926;border:1px solid #2b465a;border-radius:9px;padding:16px 4px;text-align:center}
+h3{margin:0;font-size:16px}
+svg{display:block;width:100%;max-width:238px;margin:0 auto}
+figcaption b{color:#71e2ff}
+figcaption strong{display:block;color:#e3edf6;font-weight:normal;margin:7px 0}
+figcaption span{font-size:12px;color:#abc3d3}
+footer{display:flex;gap:12px;align-items:center;background:#142d3d;padding:12px 16px;border-radius:6px}
+footer b{color:#ffda94}
+details{color:#b8ccdb;font-size:14px;margin-top:16px}
+summary{color:#8de6ff;cursor:pointer}
+details p{max-width:80ch;margin-top:8px}
+@media(max-width:850px){
+.dials,.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+section{padding:16px 12px}
+header{padding:10px 0;font-size:13px}
+h1{font-size:22px}
+h2{font-size:19px}
+.key{font-size:12px;gap:8px 12px}
+.metrics div{padding:8px 10px}
+.metrics b{font-size:16px}
+.dials{gap:8px;margin:14px 0}
+figure{padding:12px 2px}
+h3{font-size:15px}
+figcaption,footer{font-size:13px}
+footer{padding:10px}
+}
+@media(max-width:355px){.dials{grid-template-columns:1fr}}
+</style>
+<header><strong>Design review · Sample run</strong><select aria-label="Sample case">
+<option>Run history</option><option>Limited history</option><option>No history</option><option>Zero gain</option><option>Unknown gain</option>
+</select></header>
+<main>
+<section>
+<div class="row"><div><div class="eyebrow">Run · Activity record</div><h1>Morning loop</h1></div><time>12 December 2026 · 06:15 SAST</time></div>
+<h2 style="margin-top:14px;font-size:16px">Run at a glance</h2><div class="metrics" style="margin-top:8px"><div>Distance<b>8.00 km</b></div><div>Elapsed time<b>44:00</b></div><div>Average pace<b>5:30 /km</b></div><div>Elevation gain<b id="gain">84 m</b></div></div>
+</section>
+<section>
+<div class="row"><div><h2>Elevation gain per kilometre</h2><p class="muted">This run compared with your previous runs</p></div>
+<div class="key"><span><i class="current"></i>This run</span><span><i></i>Average</span><span><i class="ref"></i>15 mtr/km</span></div></div>
+<div class="dials" aria-live="polite"></div>
+<footer><i class="ref"></i><p><b>15 mtr/km</b> is a weekly climbing reference. It doesn’t grade this run or predict injury.</p></footer>
+<details><summary>How are the averages calculated?</summary>
+<p>For each period before 12 December, divide total elevation gain by total kilometres across runs with both measurements. This run is excluded. A recorded zero counts. Missing gain and invalid distances are left out.</p></details>
+</section>
+</main>
+<script>
+// Standalone drawing fixture. All values are illustrative.
+const cases = [
+  [[8.4,6],[11.8,19],[10.5,41],[9.2,86]],
+  [[null,0],[9.6,2],[9.6,2],[9.6,2]],
+  Array(4).fill([null,0])
+];
+const selector = document.querySelector("select");
+function draw(){
+  const state = selector.selectedIndex;
+  const run = state === 4 ? null : state === 3 ? 0 : 10.5;
+  document.querySelector("#gain").textContent = run === null ? "Unknown" : run*8+" m";
+  document.querySelector(".dials").innerHTML = (cases[state] || cases[0]).map(([avg,count],index)=>{
+    const windowLabel = ["1 month","3 months","6 months","12 months"][index];
+    const angle = n => n*9-90;
+    const turn = n => 'rotate('+angle(n)+' 110 115)';
+    const difference = run === null ? "Gain unavailable" : avg === null ? "No comparison" :
+      run === avg ? "Same as average" : Math.abs(run-avg).toFixed(1)+" mtr/km "+(run>avg?"hillier":"flatter");
+    const number = run === null ? "—" : run.toFixed(1);
+    return `<figure><h3>${windowLabel}</h3>
+    <svg viewBox="0 0 220 194" aria-hidden="true">
+      <path d="M22 115 A88 88 0 0 1 198 115" fill="none" stroke="#29465a" stroke-width="11" stroke-linecap="round"/>
+      ${avg===null?"":`<path d="M22 115 A88 88 0 0 1 198 115" fill="none" pathLength="20" stroke="#71e2ff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${avg} 21"/>
+      <circle class="average" cx="110" cy="27" r="6" transform="${turn(avg)}" fill="#71e2ff" stroke="#091926" stroke-width="2"/>`}
+      ${run===null?"":`<g class="needle" transform="${turn(run)}" fill="#c2acff">
+        <path d="M110 35 L115 115 H105 Z"/>
+        <circle cx="110" cy="115" r="8" stroke="#091926" stroke-width="2"/>
+        <circle cx="110" cy="115" r="3" fill="#302551"/>
+      </g>`}
+      <path d="M110 13 V45" transform="${turn(15)}" stroke="#ffd17a" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 7"/>
+      <g text-anchor="middle" font-size="16" fill="#b8ccdb">
+      <text x="22" y="140">0</text><text x="198" y="140">20</text>
+      <text x="110" y="159" font-size="37" font-weight="bold" fill="#c9b5ff">${number}</text>
+      <text x="110" y="181">mtr/km</text></g>
+    </svg>
+    <figcaption><span style="position:absolute;clip-path:inset(50%)">This run ${number} mtr/km. </span>
+    ${avg===null?"Insufficient history":`Avg <b>${avg.toFixed(1)} mtr/km</b>`}
+    <strong>${difference}</strong><span>${count?count+" prior runs":"No eligible runs"}</span></figcaption></figure>`;
+  }).join("");
+}
+selector.onchange=draw;
+draw();
+</script>
+</html>

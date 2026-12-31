@@ -21,9 +21,9 @@ export function measuredGain(run: Pick<Run, "sourceType" | "verifiedZeroGain" | 
   if (run.elevationGainM == null) return null;
   const gain = Number(run.elevationGainM);
   if (!Number.isFinite(gain) || gain < 0) return null;
-  if (gain === 0 && run.sourceType !== "strava" && !run.verifiedZeroGain) {
-    if (run.sourceType !== "gpx" || run.minElevationM == null || run.maxElevationM == null) return null;
-  }
+  // Activity min/max can come from one or sparse points and cannot prove
+  // that a recorded zero represents a fully measured, flat route.
+  if (gain === 0 && run.sourceType !== "strava" && !run.verifiedZeroGain) return null;
   return gain;
 }
 

@@ -27,7 +27,14 @@ test("uses exact inclusive local starts across year boundaries and no fabricated
   assert.deepEqual(elevationHistory(run, rows).map(x => x.count), [0,1,2,3]);
   assert.equal(elevationHistory(run, rows)[0].average, null);
   assert.equal(measuredGain({ ...prior, elevationGainM: 0 }), 0);
-  assert.equal(measuredGain({ ...prior, sourceType: "gpx", elevationGainM: 0 }), null);
+  for (const sparse of [
+    { sourceType: "gpx", elevationGainM: 0, minElevationM: 10, maxElevationM: 30 },
+    { sourceType: "gpx", elevationGainM: 0, minElevationM: 10, maxElevationM: 10 },
+  ]) assert.equal(measuredGain(sparse), null);
+  assert.equal(measuredGain({ ...prior, sourceType: "strava", elevationGainM: 0 }), 0);
+  assert.equal(measuredGain({ ...prior, sourceType: "strava", elevationGainM: 12 }), 12);
+  assert.equal(measuredGain({ ...prior, sourceType: "gpx", elevationGainM: 12 }), 12);
+  assert.equal(measuredGain({ ...prior, sourceType: "csv", elevationGainM: undefined }), null);
   assert.equal(measuredGain({ ...prior, sourceType: "csv", verifiedZeroGain: true, elevationGainM: 0 }), 0);
   assert.equal(measuredGain({ ...prior, elevationGainM: undefined }), null);
 });

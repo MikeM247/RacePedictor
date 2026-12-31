@@ -16,9 +16,9 @@ Download [the standalone prototype](index.html) to switch examples and open the 
 
 ## Reading the dials
 
-- The cyan arc, dot and central value show the selected run. The violet diamond and labelled average show the rolling benchmark. Text describes flatter, hillier or equal terrain without scoring the runner.
-- Each dotted amber mark means **15 m/km**. It gives context for weekly climbing density. It carries no workout grade or injury prediction.
-- All four dials share one scale. The samples use 0–20 m/km. For larger values, raise all four maxima together to the next multiple of five that accommodates the highest reading. Reposition the 15 marker accordingly.
+- The cyan arc, dot and value below the needle show the selected run. The violet needle and labelled average show the rolling benchmark. Text describes flatter, hillier or equal terrain without scoring the runner.
+- Each dotted amber mark means **15 mtr/km**. It gives context for weekly climbing density. It carries no workout grade or injury prediction.
+- All four dials share one scale. The samples use 0–20 mtr/km. For larger values, raise all four maxima together to the next multiple of five that accommodates the highest reading. Reposition the 15 marker accordingly.
 - The row becomes a two-by-two grid on phones and a single column below 356 px.
 
 ## Proposed measurement rules
@@ -27,7 +27,7 @@ Use the activity’s saved local date. Each window starts 1, 3, 6 or 12 calendar
 
 For each period, divide summed ascent in metres by summed kilometres across distinct eligible runs. Include finite positive distances and known, nonnegative ascent only. Count a verified zero. Treat an unverified placeholder zero as missing. Round only for display.
 
-Show the eligible count with each benchmark. The proposal uses every eligible run without a minimum sample threshold. With no eligible runs, omit the diamond and comparison and display “Insufficient history”. With unknown selected gain or invalid distance, keep historical values and omit the selected reading and comparison.
+Show the eligible count with each benchmark. The proposal uses every eligible run without a minimum sample threshold. With no eligible runs, omit the needle and comparison and display “Insufficient history”. With unknown selected gain or invalid distance, keep historical values and omit the selected reading and comparison.
 
 ## Design checks
 

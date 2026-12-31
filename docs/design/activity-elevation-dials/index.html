@@ -27,7 +27,8 @@ small,.eyebrow{font-size:12px;font-weight:bold;letter-spacing:1.35px;text-transf
 .key{flex-wrap:wrap;gap:8px 18px}
 .key span{display:flex;align-items:center;gap:7px}
 i{display:inline-block;width:10px;height:10px;border-radius:100%;background:#71e2ff}
-i.avg{border-radius:1px;background:#c2acff;transform:rotate(45deg)}
+i.avg{position:relative;width:7px;height:7px;background:#c2acff;margin:7px 5px 0 0}
+i.avg::after{content:"";position:absolute;bottom:3px;left:1px;width:5px;height:14px;background:inherit;clip-path:polygon(50% 0,100% 100%,0 100%);transform-origin:bottom;transform:rotate(34deg)}
 i.ref{width:0;height:17px;border-left:3px dotted #ffd17a;background:none;border-radius:0}
 .dials{gap:12px;margin:20px 0 16px}
 figure{background:#091926;border:1px solid #2b465a;border-radius:9px;padding:16px 4px;text-align:center}
@@ -68,9 +69,9 @@ footer{padding:10px}
 </section>
 <section>
 <div class="row"><div><h2>Elevation gain per kilometre</h2><p class="muted">This run compared with your previous runs</p></div>
-<div class="key"><span><i></i>This run</span><span><i class="avg"></i>Average</span><span><i class="ref"></i>15 m/km</span></div></div>
+<div class="key"><span><i></i>This run</span><span><i class="avg"></i>Average</span><span><i class="ref"></i>15 mtr/km</span></div></div>
 <div class="dials" aria-live="polite"></div>
-<footer><i class="ref"></i><p><b>15 m/km</b> is a weekly climbing reference. It doesn’t grade this run or predict injury.</p></footer>
+<footer><i class="ref"></i><p><b>15 mtr/km</b> is a weekly climbing reference. It doesn’t grade this run or predict injury.</p></footer>
 <details><summary>How are the averages calculated?</summary>
 <p>For each period before 12 December, divide total elevation gain by total kilometres across runs with both measurements. This run is excluded. A recorded zero counts. Missing gain and invalid distances are left out.</p></details>
 </section>
@@ -92,22 +93,26 @@ function draw(){
     const angle = n => n*9-90;
     const turn = n => 'rotate('+angle(n)+' 110 115)';
     const difference = run === null ? "Gain unavailable" : avg === null ? "No comparison" :
-      run === avg ? "Same as average" : Math.abs(run-avg).toFixed(1)+" m/km "+(run>avg?"hillier":"flatter");
+      run === avg ? "Same as average" : Math.abs(run-avg).toFixed(1)+" mtr/km "+(run>avg?"hillier":"flatter");
     const number = run === null ? "—" : run.toFixed(1);
     return `<figure><h3>${windowLabel}</h3>
-    <svg viewBox="0 0 220 154" aria-hidden="true">
+    <svg viewBox="0 0 220 194" aria-hidden="true">
       <path d="M22 115 A88 88 0 0 1 198 115" fill="none" stroke="#29465a" stroke-width="11" stroke-linecap="round"/>
       ${run===null?"":`<path d="M22 115 A88 88 0 0 1 198 115" fill="none" pathLength="20" stroke="#71e2ff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${run} 21"/>
       <circle cx="110" cy="27" r="6" transform="${turn(run)}" fill="#71e2ff" stroke="#091926" stroke-width="2"/>`}
-      ${avg===null?"":`<path d="M110 30 L118 39 110 48 102 39Z" fill="#c2acff" stroke="#091926" stroke-width="2" transform="${turn(avg)}"/>`}
+      ${avg===null?"":`<g class="needle" transform="${turn(avg)}" fill="#c2acff">
+        <path d="M110 35 L115 115 H105 Z"/>
+        <circle cx="110" cy="115" r="8" stroke="#091926" stroke-width="2"/>
+        <circle cx="110" cy="115" r="3" fill="#302551"/>
+      </g>`}
       <path d="M110 13 V45" transform="${turn(15)}" stroke="#ffd17a" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 7"/>
       <g text-anchor="middle" font-size="16" fill="#b8ccdb">
       <text x="22" y="140">0</text><text x="198" y="140">20</text>
-      <text x="110" y="100" font-size="37" font-weight="bold" fill="#71e2ff">${number}</text>
-      <text x="110" y="122">m/km</text></g>
+      <text x="110" y="159" font-size="37" font-weight="bold" fill="#71e2ff">${number}</text>
+      <text x="110" y="181">mtr/km</text></g>
     </svg>
-    <figcaption><span style="position:absolute;clip-path:inset(50%)">This run ${number} m/km. </span>
-    ${avg===null?"Insufficient history":`Avg <b>${avg.toFixed(1)} m/km</b>`}
+    <figcaption><span style="position:absolute;clip-path:inset(50%)">This run ${number} mtr/km. </span>
+    ${avg===null?"Insufficient history":`Avg <b>${avg.toFixed(1)} mtr/km</b>`}
     <strong>${difference}</strong><span>${count?count+" prior runs":"No eligible runs"}</span></figcaption></figure>`;
   }).join("");
 }

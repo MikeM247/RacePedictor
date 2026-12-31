@@ -32,7 +32,8 @@ for (const width of [390, 1440]) test(`Calendar activity elevation comparisons a
       return { months, count: [6,19,41,86][index], average: [8.4,11.8,10.5,9.2][index] };
     });
     return route.fulfill({ json: { data: { activity: {
-      ...run, distanceM: 8000, sourceType: sample === "unknown" ? "csv" : "strava",
+      ...run, distanceM: 8000, sourceType: ["zero", "unknown"].includes(sample) ? "gpx" : "strava",
+      ...(sample === "zero" ? { verifiedZeroGain: true } : {}),
       elevationGainM: ["zero","unknown"].includes(sample) ? 0 : sample === "high" ? 240 : 84,
       elevationHistory: sample === "offline" ? null : elevationHistory,
       endedAt: `${date}T05:30:00.000Z`, elevationLossM: 20, dedupeHash: "a".repeat(64),

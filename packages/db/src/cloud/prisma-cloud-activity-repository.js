@@ -1,4 +1,4 @@
-import { elevationHistory, historyBounds, runSports } from "../../../core/src/services/elevation-history.ts";
+import { elevationHistory, hasCompleteGpxElevation, historyBounds, runSports } from "../../../core/src/services/elevation-history.ts";
 import {
   activitiesListResponseSchema,
   activityDetailSchema,
@@ -80,6 +80,7 @@ export class PrismaCloudActivityRepository {
       include: {
         splits: { orderBy: { splitIndex: "asc" } },
         routeSignature: true,
+        ...(includeElevation ? { sourceFile: { select: { importId: true } } } : {}),
       },
     });
     if (!row) return null;
@@ -93,10 +94,16 @@ export class PrismaCloudActivityRepository {
         },
         select: {
           id: true, athleteId: true, sport: true, occurredAt: true, localOccurredAt: true,
-          sourceType: true, distanceM: true, elevationGainM: true, minElevationM: true, maxElevationM: true,
+          sourceType: true, distanceM: true, elevationGainM: true,
+          dedupeHash: true, sourceFileId: true, sourceFile: { select: { importId: true } },
         },
       });
-      return { ...detail, elevationHistory: elevationHistory(row, rows) };
+      const verified = await this.#verifiedGpxZeros(athleteId, [row, ...rows]);
+      return {
+        ...detail,
+        ...(verified.has(row.id) ? { verifiedZeroGain: true } : {}),
+        elevationHistory: elevationHistory(row, rows.map(prior => ({ ...prior, verifiedZeroGain: verified.has(prior.id) }))),
+      };
     } catch {
       // History is supplemental. Never turn a failed read into an empty history.
       return { ...detail, elevationHistory: null };
@@ -111,6 +118,30 @@ export class PrismaCloudActivityRepository {
       select: { revisionNumber: true },
     });
     return row?.revisionNumber ?? 0;
+  }
+
+  async #verifiedGpxZeros(athleteId, activities) {
+    const candidates = activities.filter(row => row.sourceType === "gpx" && row.sourceFileId
+      && row.sourceFile?.importId && row.elevationGainM != null && Number(row.elevationGainM) === 0);
+    if (!candidates.length) return new Set();
+
+    // Only the staging row that created the activity can prove its coverage.
+    const stages = await this.#prisma.stagingActivity.findMany({
+      where: {
+        athleteId, sourceType: "gpx", status: "normalized",
+        importId: { in: [...new Set(candidates.map(row => row.sourceFile.importId))] },
+        rawFileId: { in: [...new Set(candidates.map(row => row.sourceFileId))] },
+      },
+      select: { rawFileId: true, importId: true, dedupeHash: true, payloadJson: true },
+    });
+    const activityKey = (importId, rawFileId, dedupeHash) => JSON.stringify([importId, rawFileId, dedupeHash]);
+    const verifiedKeys = new Set(stages
+      .filter(stage => stage.payloadJson?.normalized?.elevationGainM === 0
+        && hasCompleteGpxElevation(stage.payloadJson.coverage))
+      .map(stage => activityKey(stage.importId, stage.rawFileId, stage.dedupeHash)));
+    return new Set(candidates
+      .filter(row => verifiedKeys.has(activityKey(row.sourceFile.importId, row.sourceFileId, row.dedupeHash)))
+      .map(row => row.id));
   }
 }
 

@@ -15,6 +15,13 @@ type Run = {
   maxElevationM?: unknown;
 };
 
+export function hasCompleteGpxElevation(coverage: unknown) {
+  if (!coverage || typeof coverage !== "object") return false;
+  const { pointCount, elevationPointCount } = coverage as Record<string, unknown>;
+  return typeof pointCount === "number" && Number.isSafeInteger(pointCount)
+    && pointCount >= 2 && pointCount === elevationPointCount;
+}
+
 // Strava validates total_elevation_gain. File imports can use 0 for missing
 // ascent, so only accept a file zero with evidence of measured elevations.
 export function measuredGain(run: Pick<Run, "sourceType" | "verifiedZeroGain" | "elevationGainM" | "minElevationM" | "maxElevationM">) {

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { measuredGain } from "../../core/src/services/elevation-history.ts";
+import { getLocalActivity, listLocalActivities } from "../src/local-activities.js";
 import {
   ActivityImportError,
   importLocalActivityFile,
@@ -129,4 +131,30 @@ test("dispatches Garmin CSV then deduplicates and enriches the same activity fro
   const database = new DatabaseSync(databasePath, { readOnly: true });
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM route_signatures").get().count, 1);
   database.close();
+});
+
+test("imports GPX and verifies flat ascent only with complete coverage in detail and history", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "gpx-elevation-"));
+  const databasePath = path.join(directory, "state", "racepredictor.sqlite");
+  const vaultPath = path.join(directory, "vault");
+  const cases = [[10, null, 30], [10, null, null], [10, 10, 10], [10, 20, 30]];
+
+  for (const [index, readings] of cases.entries()) {
+    const sourcePath = path.join(directory, `activity-${index}.gpx`);
+    let point = 0;
+    const source = gpx().replaceAll(/<ele>[^<]+<\/ele>/g, () => {
+      const value = readings[point++];
+      return value === null ? "" : `<ele>${value}</ele>`;
+    }).replaceAll("2026-08-02", `2026-08-0${index + 2}`);
+    await writeFile(sourcePath, source);
+    await importLocalActivityFile({ sourcePath, databasePath, vaultPath, contentType: "application/gpx+xml" });
+  }
+
+  const details = listLocalActivities({ databasePath }).items.reverse().map(({ id }) =>
+    getLocalActivity({ activityId: id, databasePath, includeElevation: true }));
+  assert.deepEqual(details.map(measuredGain), [null, null, 0, 20]);
+  for (const detail of details.slice(0, 3)) {
+    assert.ok(detail.elevationHistory.every(({ count, average }) => count === 0 && average === null));
+  }
+  assert.ok(details[3].elevationHistory.every(({ count, average }) => count === 1 && average === 0));
 });

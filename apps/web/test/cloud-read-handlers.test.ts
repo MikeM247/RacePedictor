@@ -6,15 +6,17 @@ import { buildCoachingReviewContext } from "../../../packages/core/src/services/
 import { athleteScopeFor, buildActorContext } from "../../../packages/core/src/contracts/auth.ts";
 import { ApiHttpError } from "../lib/server/api-response.ts";
 import { activityFeedbackResponseSchema } from "../../../packages/core/src/contracts/activity-review.ts";
-import { readActivityFeedbackResponse } from "../lib/activities-api-client.ts";
+import { readActivityDetailResponse, readActivityFeedbackResponse } from "../lib/activities-api-client.ts";
 import {
   CalendarSessionAmendmentError,
+  PrismaCloudActivityRepository,
   TrainingPlanActivationError,
 } from "../../../packages/db/src/cloud/index.js";
 import type { CloudCalendarSession } from "../../../packages/db/src/cloud/index.js";
 import { createSyntheticTestActor } from "../lib/server/auth.ts";
 import {
   handleCloudActivities,
+  handleCloudActivity,
   handleCloudActivityFeedback,
   handleCloudActivePlan,
   handleCloudActiveGoalContext,
@@ -687,4 +689,23 @@ test("month focus is nullable, owner-only and isolated from approved weeks and o
   assert.equal((await readMonthContext(scope, plan, db)).purposes[0].purpose, null);
   assert.equal(rows.length, 2);
   assert.equal(plan.weeklyStructure[0].focus, "Synthetic week");
+});
+
+test("authenticated activity detail delivers only the active athlete's weighted benchmarks to the client", async () => {
+  const row = { id: "run-a", athleteId: "athlete-a", sport: "run", sourceType: "strava",
+    occurredAt: now, endedAt: now, createdAt: now, elapsedTimeS: 1800, distanceM: 5000,
+    avgPaceSecPerKm: 360, elevationGainM: 50, elevationLossM: 20, dedupeHash: "synthetic" };
+  const activities = new PrismaCloudActivityRepository({ prisma: { activity: {
+    findFirst: async ({ where }: { where: typeof row }) => where.athleteId === row.athleteId && where.id === row.id ? row : null,
+    findMany: async () => [
+      { ...row, id: "old", occurredAt: new Date("2026-07-31T06:00:00Z") },
+      { ...row, id: "flat", occurredAt: new Date("2026-08-01T06:00:00Z"), elevationGainM: 0, distanceM: 3000 },
+      { ...row, id: "other", occurredAt: new Date("2026-08-02T06:00:00Z"), athleteId: "athlete-b" },
+    ],
+  } } });
+  const compose = () => ({ activities } as CloudReadComposition);
+  const response = await handleCloudActivity(ownerSecurity, row.id, compose);
+  const data = await readActivityDetailResponse(response);
+  assert.deepEqual(data.activity.elevationHistory?.[0], { months: 1, count: 2, average: 6.25 });
+  await assert.rejects(handleCloudActivity(ownerSecurity, "missing", compose), /not found/);
 });

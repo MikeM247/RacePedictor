@@ -11,7 +11,7 @@ type ActivityRouteContext = {
 async function getActivityRoute(_request: Request, context: ActivityRouteContext) {
   try {
     const { activityId } = await context.params;
-    const activity = getActivity(decodeURIComponent(activityId));
+    const activity = getActivity(decodeURIComponent(activityId), true);
     if (!activity) {
       return Response.json(
         { error: { code: "NOT_FOUND", message: "Activity not found", details: [] } },

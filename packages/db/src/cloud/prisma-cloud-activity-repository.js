@@ -1,3 +1,4 @@
+import { elevationHistory, historyBounds, runSports } from "../../../core/src/services/elevation-history.ts";
 import {
   activitiesListResponseSchema,
   activityDetailSchema,
@@ -69,7 +70,7 @@ export class PrismaCloudActivityRepository {
     });
   }
 
-  async findById(scope, activityId) {
+  async findById(scope, activityId, { includeElevation = false } = {}) {
     const athleteId = assertAthleteScope(scope);
     if (typeof activityId !== "string" || !activityId.trim() || activityId.length > 128) {
       throw new Error("Activity id is invalid");
@@ -81,7 +82,25 @@ export class PrismaCloudActivityRepository {
         routeSignature: true,
       },
     });
-    return row ? activityDetailSchema.parse(toDetail(row)) : null;
+    if (!row) return null;
+    const detail = activityDetailSchema.parse(toDetail(row));
+    if (!includeElevation || !runSports.includes(row.sport)) return detail;
+    try {
+      const rows = await this.#prisma.activity.findMany({
+        where: {
+          athleteId, deletedAt: null, id: { not: activityId }, sport: { in: runSports },
+          occurredAt: historyBounds(row), distanceM: { gt: 0 },
+        },
+        select: {
+          id: true, athleteId: true, sport: true, occurredAt: true, localOccurredAt: true,
+          sourceType: true, distanceM: true, elevationGainM: true, minElevationM: true, maxElevationM: true,
+        },
+      });
+      return { ...detail, elevationHistory: elevationHistory(row, rows) };
+    } catch {
+      // History is supplemental. Never turn a failed read into an empty history.
+      return { ...detail, elevationHistory: null };
+    }
   }
 
   async currentRevision(scope, activityId) {

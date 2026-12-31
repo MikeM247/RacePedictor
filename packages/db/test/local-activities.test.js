@@ -39,9 +39,10 @@ test("lists, filters, paginates, and reads activity details", async () => {
   });
   assert.deepEqual(filtered.items.map((item) => item.title), ["Tempo Run"]);
 
-  const detail = getLocalActivity({ databasePath, activityId: firstPage.items[0].id });
+  const detail = getLocalActivity({ databasePath, includeElevation: true, activityId: firstPage.items[0].id });
   assert.equal(detail.title, "Sunday Long Run");
   assert.equal(detail.distanceM, 18000);
+  assert.deepEqual(detail.elevationHistory[0], { months: 1, count: 2, average: 160 / 18 });
   assert.equal(detail.avgHrBpm, 145);
   assert.equal(detail.avgPowerW, 250);
   assert.deepEqual(detail.splits, []);
@@ -66,4 +67,21 @@ test("rejects invalid cursors and date ranges", async () => {
     () => listLocalActivities({ databasePath, from: "2026-08-01", to: "2026-07-01" }),
     /from must be on or before to/,
   );
+});
+
+test("detail distinguishes an explicit CSV zero from missing gain without exposing raw fields", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "elevation-csv-"));
+  const sourcePath = path.join(directory, "Activities.csv");
+  const databasePath = path.join(directory, "state", "racepredictor.sqlite");
+  const rows = ["0", "", "60"].map((gain, index) => activity({
+    date: `2026-07-1${index} 06:00:00`, title: "Morning", distance: "6.00", elapsed: "00:36:00", pace: "6:00",
+  }).replace(",80,75,", `,${gain},75,`));
+  await writeFile(sourcePath, [header, ...rows].join("\n"), "utf8");
+  await importGarminCsv({ sourcePath, vaultPath: path.join(directory, "vault"), databasePath });
+  const details = listLocalActivities({ databasePath }).items.map(item =>
+    getLocalActivity({ activityId: item.id, databasePath, includeElevation: true }));
+  assert.deepEqual(details[0].elevationHistory[0], { months: 1, count: 1, average: 0 });
+  assert.equal(details[1].verifiedZeroGain, undefined);
+  assert.equal(details[2].verifiedZeroGain, true);
+  assert.equal(details[2].sourcePayloadJson, undefined);
 });

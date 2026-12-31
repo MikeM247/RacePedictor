@@ -1,0 +1,47 @@
+.panel {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 16px 12px;
+  background: #0d1e2c;
+  color: #f5f8fc;
+  font: 14px/1.45 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid #304957;
+}
+.panel h3, .panel h4, .panel p, .panel figure { margin: 0; }
+.panel h3 { font-size: 19px; letter-spacing: -.35px; }
+.panel p, .key, .panel figcaption, .panel details { color: #b8ccdb; }
+.row, .key, .key span, .note { display: flex; align-items: center; }
+.row { justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.key { flex-wrap: wrap; gap: 8px 12px; font-size: 12px; }
+.key span { gap: 7px; }
+.panel i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 100%; background: #71e2ff; }
+.panel .current { position: relative; width: 7px; height: 7px; background: #c2acff; margin: 7px 5px 0 0; }
+.current::after {
+  content: ""; position: absolute; bottom: 3px; left: 1px; width: 5px; height: 14px;
+  background: inherit; clip-path: polygon(50% 0,100% 100%,0 100%); transform-origin: bottom; transform: rotate(34deg);
+}
+.panel .ref { width: 0; height: 17px; border-left: 3px dotted #ffd17a; background: none; border-radius: 0; }
+.dials { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 14px 0; }
+.dials figure { background: #091926; border: 1px solid #2b465a; border-radius: 9px; padding: 12px 2px; text-align: center; }
+.dials h4 { font-size: 15px; }
+.dials svg { display: block; width: 100%; max-width: 238px; margin: auto; }
+.dials figcaption, .note { font-size: 13px; }
+.dials figcaption b { color: #71e2ff; }
+.dials figcaption strong { display: block; color: #e3edf6; font-weight: normal; margin: 7px 0; }
+.dials figcaption span { font-size: 12px; color: #abc3d3; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.note { gap: 12px; background: #142d3d; padding: 10px; border-radius: 6px; }
+.note b { color: #ffda94; }
+.panel details { margin-top: 16px; }
+.panel summary { color: #8de6ff; cursor: pointer; }
+.panel details p { max-width: 80ch; margin-top: 8px; }
+@container (min-width: 630px) {
+  .dials { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin: 20px 0 16px; }
+  .dials figure { padding: 16px 4px; }
+  .dials h4 { font-size: 16px; }
+  .key, .dials figcaption, .note { font-size: 14px; }
+}
+@container (max-width: 279px) {
+  .dials { grid-template-columns: 1fr; }
+}

@@ -16,6 +16,7 @@ export type ListLocalActivitiesOptions = {
 export function listLocalActivities(options?: ListLocalActivitiesOptions): ActivitiesListResponse;
 export function getLocalActivity(options: {
   activityId: string;
+  includeElevation?: boolean;
   databasePath?: string;
   athleteId?: string;
 }): ActivityDetail | null;

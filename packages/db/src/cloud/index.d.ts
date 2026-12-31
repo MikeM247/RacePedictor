@@ -117,7 +117,7 @@ export class PrismaCloudActivityRepository {
     from?: string | null;
     to?: string | null;
   }): Promise<ActivitiesListResponse>;
-  findById(scope: AthleteScope, activityId: string): Promise<ActivityDetail | null>;
+  findById(scope: AthleteScope, activityId: string, options?: { includeElevation?: boolean }): Promise<ActivityDetail | null>;
   currentRevision(scope: AthleteScope, activityId: string): Promise<number>;
 }
 

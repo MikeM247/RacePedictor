@@ -96,8 +96,18 @@ export const activitiesListResponseSchema = z.object({
   nextCursor: z.string().min(1).optional(),
 });
 
+// Detail-only projection. Never accept historical aggregates on ingestion.
+const elevationHistorySchema = z.array(z.object({
+  months: z.number().int().positive(),
+  count: z.number().int().nonnegative(),
+  average: z.number().finite().nonnegative().nullable(),
+})).length(4);
+
 export const activityDetailResponseSchema = z.object({
-  activity: activityDetailSchema,
+  activity: activityDetailSchema.extend({
+    elevationHistory: elevationHistorySchema.nullish().catch(null),
+    verifiedZeroGain: z.boolean().optional(),
+  }),
 });
 
 export const activitySplitsResponseSchema = z.object({
@@ -157,6 +167,8 @@ export type ActivitySummary = {
 };
 
 export type ActivityDetail = ActivitySummary & {
+  verifiedZeroGain?: boolean;
+  elevationHistory?: z.infer<typeof elevationHistorySchema> | null;
   sourceType: "gpx" | "tcx" | "csv" | "manual" | "strava";
   sourceFileId?: string | null;
   sourceActivityId?: string | null;

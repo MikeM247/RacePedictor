@@ -230,7 +230,7 @@ export async function handleCloudActivity(
   getComposition: GetCloudReadComposition = getCloudReadComposition,
 ) {
   const scope = requireScope(security);
-  const activity = await getComposition().activities.findById(scope, activityId);
+  const activity = await getComposition().activities.findById(scope, activityId, { includeElevation: true });
   if (!activity) throw new ApiHttpError(404, "NOT_FOUND", "Activity was not found");
   return success({ activity });
 }

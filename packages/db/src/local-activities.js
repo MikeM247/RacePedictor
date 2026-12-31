@@ -1,3 +1,4 @@
+import { elevationHistory, hasCompleteGpxElevation, historyBounds, runSports } from "../../core/src/services/elevation-history.ts";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { activityDetailSchema } from "../../core/src/contracts/activity.ts";
@@ -122,7 +123,42 @@ export const listLocalActivities = ({
   }
 };
 
+function verifiedCsvZero(payload) {
+  try {
+    const value = JSON.parse(payload)?.["Total Ascent"];
+    return typeof value === "number" ? value === 0 : /^0+(?:[.,]0+)?$/.test(String(value).trim());
+  } catch {
+    return false;
+  }
+}
+
+function verifiedFileZero(sourceType, payload) {
+  if (sourceType === "csv") return verifiedCsvZero(payload);
+  if (sourceType !== "gpx") return false;
+  try {
+    return hasCompleteGpxElevation(JSON.parse(payload)?.coverage);
+  } catch {
+    return false;
+  }
+}
+
+function localHistory(database, row) {
+  const { gte, lt } = historyBounds(row);
+  const rows = database.prepare(`
+    SELECT id, athlete_id AS athleteId, sport, occurred_at AS occurredAt,
+      local_occurred_at AS localOccurredAt, source_type AS sourceType,
+      elevation_gain_m AS elevationGainM, distance_m AS distanceM,
+      min_elevation_m AS minElevationM, max_elevation_m AS maxElevationM,
+      CASE WHEN elevation_gain_m = 0 AND source_type IN ('csv', 'gpx') THEN source_payload_json END AS payload
+    FROM activities WHERE athlete_id = ? AND occurred_at >= ? AND occurred_at < ?
+      AND id <> ? AND distance_m > 0 AND sport IN ('run','trail_run','treadmill_run')
+  `).all(row.athleteId, gte.toISOString(), lt.toISOString(), row.id);
+  for (const item of rows) if (item.payload) item.verifiedZeroGain = verifiedFileZero(item.sourceType, item.payload);
+  return elevationHistory(row, rows);
+}
+
 export const getLocalActivity = ({
+  includeElevation = false,
   activityId,
   databasePath = process.env.RACEPREDICTOR_DATABASE_PATH || defaultLocalDatabasePath,
   athleteId = "athlete_001",
@@ -188,6 +224,9 @@ export const getLocalActivity = ({
     }
     return {
       ...toSummary(row),
+      ...(includeElevation && runSports.includes(row.sport) ? { elevationHistory: localHistory(database, row) } : {}),
+      ...(includeElevation && row.elevationGainM === 0 && verifiedFileZero(row.sourceType, row.sourcePayloadJson)
+        ? { verifiedZeroGain: true } : {}),
       sourceType: row.sourceType,
       sourceFileId: row.sourceFileId,
       sourceActivityId: row.sourceActivityId,
